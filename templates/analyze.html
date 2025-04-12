@@ -71,6 +71,11 @@
                         <label for="lane-confidence">Lane Detection Confidence: <span id="lane-confidence-value">{{ settings.lane_confidence }}</span></label>
                         <input type="range" id="lane-confidence" name="lane_confidence" min="0.1" max="1.0" step="0.05" value="{{ settings.lane_confidence }}">
                     </div>
+                    
+                    <div class="form-group slider">
+                        <label for="sign-confidence">Sign Detection Confidence: <span id="sign-confidence-value">{{ settings.sign_confidence }}</span></label>
+                        <input type="range" id="sign-confidence" name="sign_confidence" min="0.1" max="1.0" step="0.05" value="{{ settings.sign_confidence }}">
+                    </div>
 
                     <div class="form-group slider">
                         <label for="proximity-threshold">Proximity Risk Threshold: <span id="proximity-threshold-value">{{ settings.proximity_threshold }}</span>px</label>
@@ -92,6 +97,14 @@
                         <p class="metric-value" id="pedestrian-count">0</p>
                         <h4>Pedestrians</h4>
                     </div>
+                    <div class="metric-card">
+                        <p class="metric-value" id="sign-count">0</p>
+                        <h4>Signs</h4>
+                    </div>
+                    <div class="metric-card">
+                        <p class="metric-value" id="fps-value">0</p>
+                        <h4>FPS</h4>
+                    </div>
                     <div class="metric-card risk">
                         <div class="risk-meter-container">
                             <div class="risk-meter">
@@ -101,9 +114,14 @@
                         </div>
                         <h4>Risk Level</h4>
                     </div>
-                    <div class="metric-card">
-                        <p class="metric-value" id="fps-value">0</p>
-                        <h4>FPS</h4>
+                    <div class="metric-card risk">
+                        <div class="risk-meter-container">
+                            <div class="risk-meter">
+                                <div class="risk-level" id="aisar-risk-indicator"></div>
+                            </div>
+                            <span class="risk-value" id="aisar-risk-value">0/10</span>
+                        </div>
+                        <h4>AISAR Risk</h4>
                     </div>
                 </div>
             </div>
@@ -125,12 +143,17 @@
         const objectConfidenceValue = document.getElementById('object-confidence-value');
         const laneConfidenceSlider = document.getElementById('lane-confidence');
         const laneConfidenceValue = document.getElementById('lane-confidence-value');
+        const signConfidenceSlider = document.getElementById('sign-confidence');
+        const signConfidenceValue = document.getElementById('sign-confidence-value');
         const proximityThresholdSlider = document.getElementById('proximity-threshold');
         const proximityThresholdValue = document.getElementById('proximity-threshold-value');
         const vehicleCount = document.getElementById('vehicle-count');
         const pedestrianCount = document.getElementById('pedestrian-count');
+        const signCount = document.getElementById('sign-count');
         const riskLevelIndicator = document.getElementById('risk-level-indicator');
         const riskValue = document.getElementById('risk-value');
+        const aisarRiskIndicator = document.getElementById('aisar-risk-indicator');
+        const aisarRiskValue = document.getElementById('aisar-risk-value');
         const fpsValue = document.getElementById('fps-value');
 
         // Show loading indicator until video is loaded
@@ -146,6 +169,10 @@
         laneConfidenceSlider.addEventListener('input', function() {
             laneConfidenceValue.textContent = this.value;
         });
+        
+        signConfidenceSlider.addEventListener('input', function() {
+            signConfidenceValue.textContent = this.value;
+        });
 
         proximityThresholdSlider.addEventListener('input', function() {
             proximityThresholdValue.textContent = this.value;
@@ -160,7 +187,9 @@
             // Add checkbox values (they are only included if checked)
             if (!formData.has('detect_objects')) formData.append('detect_objects', 'off');
             if (!formData.has('detect_lanes')) formData.append('detect_lanes', 'off');
+            if (!formData.has('detect_signs')) formData.append('detect_signs', 'off');
             if (!formData.has('assess_risk')) formData.append('assess_risk', 'off');
+            if (!formData.has('use_aisar')) formData.append('use_aisar', 'off');
             
             fetch('/update_settings', {
                 method: 'POST',
@@ -184,6 +213,7 @@
                     // Update metrics
                     vehicleCount.textContent = data.vehicle_count;
                     pedestrianCount.textContent = data.pedestrian_count;
+                    signCount.textContent = data.sign_count || 0;
                     
                     // Update risk level (scale from 0-10)
                     const riskPercentage = (data.risk_level / 10) * 100;
@@ -197,6 +227,22 @@
                         riskLevelIndicator.style.backgroundColor = '#ff9800'; // Orange
                     } else {
                         riskLevelIndicator.style.backgroundColor = '#4caf50'; // Green
+                    }
+                    
+                    // Update AISAR risk level
+                    if (data.aisar_risk !== undefined) {
+                        const aisarRiskPercentage = (data.aisar_risk / 10) * 100;
+                        aisarRiskIndicator.style.height = aisarRiskPercentage + '%';
+                        aisarRiskValue.textContent = data.aisar_risk.toFixed(1) + '/10';
+                        
+                        // Update AISAR risk color
+                        if (data.aisar_risk > 6.5) {
+                            aisarRiskIndicator.style.backgroundColor = '#f44336'; // Red
+                        } else if (data.aisar_risk > 3.5) {
+                            aisarRiskIndicator.style.backgroundColor = '#ff9800'; // Orange
+                        } else {
+                            aisarRiskIndicator.style.backgroundColor = '#4caf50'; // Green
+                        }
                     }
                     
                     // Update FPS
