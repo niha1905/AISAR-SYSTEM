@@ -60,6 +60,16 @@
                             <input type="checkbox" name="use_aisar" id="use-aisar" {% if settings.use_aisar %}checked{% endif %}>
                             <span class="checkbox-label">Use AISAR Model</span>
                         </label>
+
+                        <label>
+                            <input type="checkbox" name="use_shnn" id="use-shnn" {% if settings.use_shnn %}checked{% endif %}>
+                            <span class="checkbox-label">Use SHNN Model</span>
+                        </label>
+
+                        <label>
+                            <input type="checkbox" name="use_driver_analytics" id="use-driver-analytics" {% if settings.use_driver_analytics %}checked{% endif %}>
+                            <span class="checkbox-label">Use Driver Analytics</span>
+                        </label>
                     </div>
 
                     <div class="form-group slider">
@@ -190,6 +200,8 @@
             if (!formData.has('detect_signs')) formData.append('detect_signs', 'off');
             if (!formData.has('assess_risk')) formData.append('assess_risk', 'off');
             if (!formData.has('use_aisar')) formData.append('use_aisar', 'off');
+            if (!formData.has('use_shnn')) formData.append('use_shnn', 'off');
+            if (!formData.has('use_driver_analytics')) formData.append('use_driver_analytics', 'off');
             
             fetch('/update_settings', {
                 method: 'POST',

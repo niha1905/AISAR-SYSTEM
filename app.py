@@ -12,6 +12,8 @@ from lane_detector import LaneDetector
 from traffic_sign_detector import TrafficSignDetector
 from risk_assessor import RiskAssessor
 from aisar_model import AISARModel
+from shnn_model import SHNNModel
+from driver_analytics import DriverAnalytics
 from visualizer import Visualizer
 
 # Initialize Flask application
@@ -30,6 +32,8 @@ settings = {
     'detect_signs': True,
     'assess_risk': True,
     'use_aisar': True,
+    'use_shnn': True,
+    'use_driver_analytics': True,
     'object_confidence': 0.5,
     'lane_confidence': 0.5,
     'sign_confidence': 0.5,
@@ -42,6 +46,8 @@ lane_detector = LaneDetector(confidence_threshold=settings['lane_confidence'])
 sign_detector = TrafficSignDetector(confidence_threshold=settings['sign_confidence'])
 risk_assessor = RiskAssessor(proximity_threshold=settings['proximity_threshold'])
 aisar_model = AISARModel(history_length=30, prediction_horizon=10)
+shnn_model = SHNNModel(learning_rate=0.01, error_threshold=0.2)
+driver_analytics = DriverAnalytics(history_length=1000)
 visualizer = Visualizer()
 
 # Global variables to store analysis results
@@ -51,6 +57,8 @@ analysis_results = {
     'sign_count': 0,
     'risk_level': 0,
     'aisar_risk': 0,
+    'shnn_decision': None,
+    'driver_analytics': None,
     'fps': 0,
     'frame_count': 0,
     'total_frames': 0
@@ -91,9 +99,16 @@ def process_frame(frame):
         processed_frame = sign_detector.visualize(processed_frame, signs)
     
     # Update AISAR model with all detections
+    predictions = {}
     if settings['use_aisar']:
         aisar_model.update(objects, lanes, signs)
         analysis_results['aisar_risk'] = aisar_model.get_overall_risk()
+        
+        # Get predictions for SHNN model to use
+        predictions = {
+            'collision_risks': aisar_model.get_collision_risks(),
+            'trajectories': aisar_model.get_predicted_trajectories()
+        }
         
         # Visualize AISAR predictions (trajectory lines)
         trajectories = aisar_model.get_predicted_trajectories()
@@ -117,6 +132,54 @@ def process_frame(frame):
     if settings['assess_risk'] and settings['detect_objects']:
         risks = risk_assessor.assess(objects, lanes)
         analysis_results['risk_level'] = risk_assessor.get_overall_risk()
+    
+    # SHNN model for driving decisions
+    if settings['use_shnn']:
+        # Create a basic vehicle state from the first vehicle if available
+        vehicle_state = {
+            'position': (frame.shape[1] // 2, frame.shape[0] // 2),  # Center of frame
+            'speed': 60,  # Default speed
+            'heading': 0  # Heading in degrees (0 = north/up)
+        }
+        
+        # If we have a vehicle detected, use its position
+        vehicle = next((obj for obj in objects if obj['class'] in ['car', 'truck', 'bus']), None)
+        if vehicle:
+            vehicle_state['position'] = vehicle['center']
+        
+        # Make driving decision
+        shnn_decision = shnn_model.make_decision(vehicle_state, objects, lanes, signs, predictions)
+        analysis_results['shnn_decision'] = {
+            'action': shnn_decision['action'],
+            'confidence': shnn_decision['confidence'],
+            'explanation': shnn_decision['explanation']
+        }
+        
+        # Add decision overlay to frame
+        action_text = f"SHNN: {shnn_decision['action'].upper()} ({shnn_decision['confidence']:.2f})"
+        cv2.putText(processed_frame, action_text, (10, 30), 
+                   cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+        
+        # Driver analytics
+        if settings['use_driver_analytics']:
+            driver_analytics.update(shnn_decision, analysis_results['aisar_risk'], vehicle_state)
+            analysis_results['driver_analytics'] = driver_analytics.get_analytics_summary()
+            
+            # Add driver analytics overlay
+            safety_score = driver_analytics.get_analytics_summary()['safety_scores']['overall_safety']
+            safety_text = f"Driver Safety: {safety_score:.1f}/100"
+            cv2.putText(processed_frame, safety_text, (10, 60), 
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+            
+            # Add recommendations if available
+            recommendations = driver_analytics.get_analytics_summary()['recommendations']
+            if recommendations:
+                y_pos = 90
+                for i, rec in enumerate(recommendations[:2]):  # Show top 2 recommendations
+                    rec_text = f"Rec {i+1}: {rec['message']}"
+                    cv2.putText(processed_frame, rec_text, (10, y_pos), 
+                               cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 0), 2)
+                    y_pos += 30
     
     # Visualization
     if settings['detect_objects']:
@@ -239,6 +302,8 @@ def update_settings():
     settings['detect_signs'] = 'detect_signs' in request.form
     settings['assess_risk'] = 'assess_risk' in request.form
     settings['use_aisar'] = 'use_aisar' in request.form
+    settings['use_shnn'] = 'use_shnn' in request.form
+    settings['use_driver_analytics'] = 'use_driver_analytics' in request.form
     
     # Update numeric settings with validation
     try:
