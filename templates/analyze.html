@@ -47,8 +47,18 @@
                         </label>
                         
                         <label>
+                            <input type="checkbox" name="detect_signs" id="detect-signs" {% if settings.detect_signs %}checked{% endif %}>
+                            <span class="checkbox-label">Detect Signs</span>
+                        </label>
+                        
+                        <label>
                             <input type="checkbox" name="assess_risk" id="assess-risk" {% if settings.assess_risk %}checked{% endif %}>
                             <span class="checkbox-label">Assess Risk</span>
+                        </label>
+                        
+                        <label>
+                            <input type="checkbox" name="use_aisar" id="use-aisar" {% if settings.use_aisar %}checked{% endif %}>
+                            <span class="checkbox-label">Use AISAR Model</span>
                         </label>
                     </div>
 

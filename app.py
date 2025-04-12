@@ -70,6 +70,7 @@ def process_frame(frame):
     processed_frame = frame.copy()
     objects = []
     lanes = []
+    signs = []
     risks = []
     
     # Object detection
@@ -81,6 +82,36 @@ def process_frame(frame):
     # Lane detection
     if settings['detect_lanes']:
         lanes = lane_detector.detect(processed_frame)
+    
+    # Traffic sign detection
+    if settings['detect_signs']:
+        signs = sign_detector.detect(processed_frame)
+        analysis_results['sign_count'] = len(signs)
+        # Visualize signs
+        processed_frame = sign_detector.visualize(processed_frame, signs)
+    
+    # Update AISAR model with all detections
+    if settings['use_aisar']:
+        aisar_model.update(objects, lanes, signs)
+        analysis_results['aisar_risk'] = aisar_model.get_overall_risk()
+        
+        # Visualize AISAR predictions (trajectory lines)
+        trajectories = aisar_model.get_predicted_trajectories()
+        for obj_id, points in trajectories.items():
+            # Only visualize if we have the object in the current frame
+            obj = next((o for o in objects if o['id'] == obj_id), None)
+            if obj:
+                # Draw trajectory line with fading color
+                start_point = obj['center']
+                for i, point in enumerate(points):
+                    # Fade from green to red based on distance
+                    alpha = (i + 1) / len(points)
+                    color = (0, int(255 * (1 - alpha)), int(255 * alpha))
+                    cv2.line(processed_frame, 
+                             (int(start_point[0]), int(start_point[1])), 
+                             (int(point[0]), int(point[1])), 
+                             color, 2)
+                    start_point = point
     
     # Risk assessment
     if settings['assess_risk'] and settings['detect_objects']:
@@ -200,12 +231,14 @@ def video_feed():
 @app.route('/update_settings', methods=['POST'])
 def update_settings():
     """Update processing settings via AJAX"""
-    global settings, object_detector, lane_detector, risk_assessor
+    global settings, object_detector, lane_detector, sign_detector, risk_assessor
     
     # Update settings from form
     settings['detect_objects'] = 'detect_objects' in request.form
     settings['detect_lanes'] = 'detect_lanes' in request.form
+    settings['detect_signs'] = 'detect_signs' in request.form
     settings['assess_risk'] = 'assess_risk' in request.form
+    settings['use_aisar'] = 'use_aisar' in request.form
     
     # Update numeric settings with validation
     try:
@@ -215,6 +248,9 @@ def update_settings():
         lane_confidence = float(request.form.get('lane_confidence', 0.5))
         settings['lane_confidence'] = max(0.1, min(1.0, lane_confidence))
         
+        sign_confidence = float(request.form.get('sign_confidence', 0.5))
+        settings['sign_confidence'] = max(0.1, min(1.0, sign_confidence))
+        
         proximity_threshold = int(request.form.get('proximity_threshold', 150))
         settings['proximity_threshold'] = max(50, min(300, proximity_threshold))
     except (ValueError, TypeError):
@@ -223,6 +259,7 @@ def update_settings():
     # Update detector instances with new parameters
     object_detector = ObjectDetector(confidence_threshold=settings['object_confidence'])
     lane_detector = LaneDetector(confidence_threshold=settings['lane_confidence'])
+    sign_detector = TrafficSignDetector(confidence_threshold=settings['sign_confidence'])
     risk_assessor = RiskAssessor(proximity_threshold=settings['proximity_threshold'])
     
     return jsonify({'success': True, 'settings': settings})
