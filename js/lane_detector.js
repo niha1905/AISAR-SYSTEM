@@ -1,4 +1,4 @@
-const { createCanvas } = require('canvas');
+// No dependencies
 
 class LaneDetector {
   /**

@@ -4,141 +4,88 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Video Analysis System</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <div class="container-fluid">
-    <header class="mb-4">
-      <h1 class="text-center my-4">Video Analysis System</h1>
-      <p class="text-center lead">
-        This system analyzes videos to detect objects (vehicles and pedestrians), identify lane markings,
-        and perform basic risk assessment based on object proximity.
-      </p>
+  <div class="container py-4">
+    <header class="pb-3 mb-4 border-bottom">
+      <div class="d-flex align-items-center">
+        <h1 class="display-5 fw-bold text-primary">Video Analysis System</h1>
+      </div>
     </header>
 
-    <div class="row">
-      <!-- Sidebar for controls -->
-      <div class="col-md-3">
+    <div class="row g-4">
+      <!-- Video Upload Section -->
+      <div class="col-md-12 mb-4">
         <div class="card">
-          <div class="card-header">
-            <h3>Analysis Controls</h3>
-          </div>
-          <div class="card-body">
-            <form id="controlsForm">
-              <!-- Detection toggles -->
-              <div class="mb-3 form-check">
-                <input type="checkbox" class="form-check-input" id="detectObjects" checked>
-                <label class="form-check-label" for="detectObjects">Detect Objects</label>
-              </div>
-              
-              <div class="mb-3 form-check">
-                <input type="checkbox" class="form-check-input" id="detectLanes" checked>
-                <label class="form-check-label" for="detectLanes">Detect Lanes</label>
-              </div>
-              
-              <div class="mb-3 form-check">
-                <input type="checkbox" class="form-check-input" id="assessRisk" checked>
-                <label class="form-check-label" for="assessRisk">Assess Risk</label>
-              </div>
-              
-              <!-- Confidence thresholds -->
-              <div class="mb-3">
-                <label for="objectConfidence" class="form-label">Object Detection Confidence</label>
-                <input type="range" class="form-range" id="objectConfidence" min="0.1" max="1.0" step="0.05" value="0.5">
-                <div class="d-flex justify-content-between">
-                  <small>0.1</small>
-                  <small id="objectConfidenceValue">0.5</small>
-                  <small>1.0</small>
-                </div>
-              </div>
-              
-              <div class="mb-3">
-                <label for="laneConfidence" class="form-label">Lane Detection Confidence</label>
-                <input type="range" class="form-range" id="laneConfidence" min="0.1" max="1.0" step="0.05" value="0.5">
-                <div class="d-flex justify-content-between">
-                  <small>0.1</small>
-                  <small id="laneConfidenceValue">0.5</small>
-                  <small>1.0</small>
-                </div>
-              </div>
-              
-              <!-- Risk assessment settings -->
-              <div class="mb-3">
-                <label for="proximityThreshold" class="form-label">Proximity Risk Threshold (pixels)</label>
-                <input type="range" class="form-range" id="proximityThreshold" min="50" max="300" step="10" value="150">
-                <div class="d-flex justify-content-between">
-                  <small>50</small>
-                  <small id="proximityThresholdValue">150</small>
-                  <small>300</small>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-        
-        <div class="card mt-3">
           <div class="card-header">
             <h3>Upload Video</h3>
           </div>
           <div class="card-body">
             <form id="uploadForm" enctype="multipart/form-data">
-              <div class="mb-3">
-                <label for="videoFile" class="form-label">Select a video file</label>
-                <input type="file" class="form-control" id="videoFile" name="video" accept="video/*">
-              </div>
               <input type="hidden" id="socketId" name="socketId">
-              <button type="submit" class="btn btn-primary w-100" id="uploadBtn">Upload & Analyze</button>
+              <div class="mb-3">
+                <label for="videoFile" class="form-label">Select video file to analyze</label>
+                <input class="form-control" type="file" id="videoFile" name="video" accept="video/*">
+              </div>
+              <button type="submit" class="btn btn-primary" id="uploadBtn">Upload & Analyze</button>
             </form>
           </div>
         </div>
       </div>
-      
-      <!-- Main content area -->
-      <div class="col-md-9">
-        <div class="row">
-          <div class="col-md-8">
-            <!-- Video display container -->
+
+      <!-- Video Analysis Section -->
+      <div class="col-md-8">
+        <div class="card">
+          <div class="card-header">
+            <h3>Video Analysis</h3>
+          </div>
+          <div class="card-body">
             <div class="video-container mb-3">
-              <div id="videoPlaceholder" class="text-center p-5 bg-light">
-                <h3>Upload a video to begin analysis</h3>
-                <p>Supported formats: MP4, AVI, MOV, MKV</p>
+              <div id="videoPlaceholder">
+                <p class="text-center"><i class="bi bi-film"></i> Upload a video to begin analysis</p>
               </div>
               <canvas id="videoCanvas" style="display: none;"></canvas>
             </div>
             
-            <!-- Progress and stats -->
-            <div class="progress mb-3" style="height: 25px;">
-              <div id="progressBar" class="progress-bar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
-            </div>
-            
-            <div id="statsContainer" class="alert alert-info" style="display: none;">
-              <span id="statsText">Processing...</span>
+            <div id="statsContainer" style="display: none;">
+              <p id="statsText" class="text-muted"></p>
+              <div class="progress mb-3">
+                <div id="progressBar" class="progress-bar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
+              </div>
             </div>
           </div>
-          
-          <div class="col-md-4">
-            <!-- Analysis metrics -->
-            <div class="card mb-3">
-              <div class="card-header">
-                <h3>Analysis Metrics</h3>
-              </div>
-              <div class="card-body">
-                <div class="metric-container mb-3">
-                  <h4>Vehicles Detected</h4>
+        </div>
+      </div>
+
+      <!-- Controls & Metrics Section -->
+      <div class="col-md-4">
+        <div class="card mb-4">
+          <div class="card-header">
+            <h3>Analysis Metrics</h3>
+          </div>
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-6">
+                <div class="metric-container">
+                  <h4>Vehicles</h4>
                   <div id="vehicleCount" class="metric-value">0</div>
                 </div>
-                
-                <div class="metric-container mb-3">
-                  <h4>Pedestrians Detected</h4>
+              </div>
+              <div class="col-6">
+                <div class="metric-container">
+                  <h4>Pedestrians</h4>
                   <div id="pedestrianCount" class="metric-value">0</div>
                 </div>
-                
-                <div class="metric-container mb-3">
+              </div>
+              <div class="col-6">
+                <div class="metric-container">
                   <h4>Risk Level</h4>
-                  <div id="riskLevel" class="metric-value">N/A</div>
+                  <div id="riskLevel" class="metric-value risk-none">None</div>
                 </div>
-                
+              </div>
+              <div class="col-6">
                 <div class="metric-container">
                   <h4>FPS</h4>
                   <div id="fpsMetric" class="metric-value">0.0</div>
@@ -147,73 +94,106 @@
             </div>
           </div>
         </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Detection Settings</h3>
+          </div>
+          <div class="card-body">
+            <div class="mb-3">
+              <label for="objectConfidence" class="form-label">Object Detection Confidence: <span id="objectConfidenceValue">0.5</span></label>
+              <input type="range" class="form-range" id="objectConfidence" min="0.1" max="0.9" step="0.1" value="0.5">
+            </div>
+            <div class="mb-3">
+              <label for="laneConfidence" class="form-label">Lane Detection Confidence: <span id="laneConfidenceValue">0.5</span></label>
+              <input type="range" class="form-range" id="laneConfidence" min="0.1" max="0.9" step="0.1" value="0.5">
+            </div>
+            <div class="mb-3">
+              <label for="proximityThreshold" class="form-label">Proximity Threshold (px): <span id="proximityThresholdValue">150</span></label>
+              <input type="range" class="form-range" id="proximityThreshold" min="50" max="300" step="10" value="150">
+            </div>
+            <div class="mb-3">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="detectObjects" checked>
+                <label class="form-check-label" for="detectObjects">Object Detection</label>
+              </div>
+            </div>
+            <div class="mb-3">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="detectLanes" checked>
+                <label class="form-check-label" for="detectLanes">Lane Detection</label>
+              </div>
+            </div>
+            <div class="mb-3">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="assessRisk" checked>
+                <label class="form-check-label" for="assessRisk">Risk Assessment</label>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
-    
-    <!-- Features section -->
-    <div class="row mt-4" id="featuresSection">
+
+    <!-- Features Section -->
+    <div id="featuresSection" class="row g-4 mt-4">
       <div class="col-12">
-        <h2>System Features</h2>
+        <h2 class="text-center">Key Features</h2>
       </div>
-      
-      <div class="col-md-6">
-        <div class="card mb-3">
-          <div class="card-body">
+      <div class="col-md-4">
+        <div class="card">
+          <div class="card-header">
             <h3>Object Detection</h3>
-            <ul>
-              <li>Vehicle detection (cars, trucks, buses)</li>
-              <li>Pedestrian detection</li>
-              <li>Object tracking and persistence</li>
-              <li>Position and size analysis</li>
-            </ul>
           </div>
-        </div>
-        
-        <div class="card mb-3">
           <div class="card-body">
-            <h3>Lane Detection</h3>
             <ul>
-              <li>Lane center detection</li>
-              <li>Lane width calculation</li>
-              <li>Lane marking identification</li>
-              <li>Lane position tracking</li>
+              <li>Detects vehicles, pedestrians, and bicycles</li>
+              <li>Tracks objects across frames with consistent IDs</li>
+              <li>Estimates speed and trajectory for moving objects</li>
+              <li>Adjustable confidence threshold for detection quality</li>
             </ul>
           </div>
         </div>
       </div>
-      
-      <div class="col-md-6">
-        <div class="card mb-3">
+      <div class="col-md-4">
+        <div class="card">
+          <div class="card-header">
+            <h3>Lane Detection</h3>
+          </div>
           <div class="card-body">
-            <h3>Risk Assessment</h3>
             <ul>
-              <li>Collision risk calculation</li>
-              <li>Object proximity analysis</li>
-              <li>Lane deviation risk</li>
-              <li>Overall risk calculation</li>
+              <li>Detects lane markings on roads</li>
+              <li>Identifies left and right lane boundaries</li>
+              <li>Works with various road conditions and lighting</li>
+              <li>Smooths detection between frames for stability</li>
             </ul>
           </div>
         </div>
-        
-        <div class="card mb-3">
+      </div>
+      <div class="col-md-4">
+        <div class="card">
+          <div class="card-header">
+            <h3>Risk Assessment</h3>
+          </div>
           <div class="card-body">
-            <h3>Visualization</h3>
             <ul>
-              <li>Object bounding boxes</li>
-              <li>Lane marking visualization</li>
-              <li>Risk indicators</li>
-              <li>Real-time metrics display</li>
+              <li>Real-time collision risk assessment</li>
+              <li>Proximity analysis between vehicles and pedestrians</li>
+              <li>Lane deviation detection for vehicles</li>
+              <li>Visual risk level indicators with color coding</li>
             </ul>
           </div>
         </div>
       </div>
     </div>
+
+    <footer class="pt-4 my-5 text-center text-muted">
+      <p>&copy; 2025 Video Analysis System</p>
+    </footer>
   </div>
 
-  <!-- Socket.IO -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/socket.io/socket.io.js"></script>
-  
-  <!-- Application scripts -->
   <script src="js/app.js"></script>
 </body>
 </html>

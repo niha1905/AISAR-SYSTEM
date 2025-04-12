@@ -9,7 +9,9 @@ from werkzeug.utils import secure_filename
 from video_processor import VideoProcessor
 from object_detector import ObjectDetector
 from lane_detector import LaneDetector
+from traffic_sign_detector import TrafficSignDetector
 from risk_assessor import RiskAssessor
+from aisar_model import AISARModel
 from visualizer import Visualizer
 
 # Initialize Flask application
@@ -25,23 +27,30 @@ os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 settings = {
     'detect_objects': True,
     'detect_lanes': True,
+    'detect_signs': True,
     'assess_risk': True,
+    'use_aisar': True,
     'object_confidence': 0.5,
     'lane_confidence': 0.5,
+    'sign_confidence': 0.5,
     'proximity_threshold': 150
 }
 
 # Global instances with default parameters
 object_detector = ObjectDetector(confidence_threshold=settings['object_confidence'])
 lane_detector = LaneDetector(confidence_threshold=settings['lane_confidence'])
+sign_detector = TrafficSignDetector(confidence_threshold=settings['sign_confidence'])
 risk_assessor = RiskAssessor(proximity_threshold=settings['proximity_threshold'])
+aisar_model = AISARModel(history_length=30, prediction_horizon=10)
 visualizer = Visualizer()
 
 # Global variables to store analysis results
 analysis_results = {
     'vehicle_count': 0,
     'pedestrian_count': 0,
+    'sign_count': 0,
     'risk_level': 0,
+    'aisar_risk': 0,
     'fps': 0,
     'frame_count': 0,
     'total_frames': 0

@@ -1,237 +1,278 @@
 class RiskAssessor {
   /**
-   * Assesses risk based on object proximity, lane position, and other factors
+   * Assesses risk based on object detection and lane detection results
    * @param {Object} options - Configuration options
-   * @param {number} options.proximityThreshold - Proximity threshold for risk assessment (pixels)
+   * @param {number} options.proximityThreshold - Distance threshold for proximity risk (in pixels)
    */
   constructor(options = {}) {
-    // Risk thresholds (in pixels)
-    this.proximityHighRisk = options.proximityHighRisk || 100;
-    this.proximityMediumRisk = options.proximityMediumRisk || 200;
-    this.laneDeviationHighRisk = options.laneDeviationHighRisk || 50;
-    this.laneDeviationMediumRisk = options.laneDeviationMediumRisk || 30;
-    
-    // Risk level definitions
-    this.riskLevels = {
-      0: "None",
-      1: "Low",
-      2: "Medium",
-      3: "High"
-    };
+    this.proximityThreshold = options.proximityThreshold || 150;
+    this.overallRiskScore = 0;
+    this.riskFactors = [];
   }
 
   /**
-   * Assess risk based on detected objects and lanes
+   * Assess risks based on detected objects and lanes
    * @param {Array} objects - List of detected objects
    * @param {Array} lanes - List of detected lanes
    * @returns {Object} Risk assessment results
    */
   assess(objects, lanes) {
-    if (!objects || objects.length === 0) {
-      return { riskLevel: "None", riskDetails: "No objects detected" };
+    // Reset risk factors
+    this.riskFactors = [];
+    
+    // Assess proximity risks between objects
+    const proximityRisks = this._assessProximityRisks(objects);
+    this.riskFactors.push(...proximityRisks);
+    
+    // Assess lane deviation risks
+    const laneDeviationRisks = this._assessLaneDeviationRisks(objects, lanes);
+    this.riskFactors.push(...laneDeviationRisks);
+    
+    // Calculate overall risk score
+    this._calculateOverallRisk(this.riskFactors);
+    
+    // Determine risk level based on overall score
+    let riskLevel = 'None';
+    if (this.overallRiskScore > 7.5) {
+      riskLevel = 'High';
+    } else if (this.overallRiskScore > 5) {
+      riskLevel = 'Medium';
+    } else if (this.overallRiskScore > 2.5) {
+      riskLevel = 'Low';
     }
     
-    // Initialize risk score
-    let riskScore = 0;
-    const riskDetails = [];
-    
-    // Assess proximity between objects
-    const proximityScore = this._assessObjectProximity(objects);
-    riskScore = Math.max(riskScore, proximityScore);
-    
-    if (proximityScore > 0) {
-      riskDetails.push(`Object proximity: ${this.riskLevels[proximityScore]}`);
-    }
-    
-    // Assess lane deviation if lanes are detected
-    if (lanes && lanes.length > 0) {
-      // Calculate frame center based on lanes
-      const frameWidth = this._estimateFrameWidth(lanes);
-      const frameCenterX = this._estimateFrameCenterX(lanes, frameWidth);
-      
-      const laneScore = this._assessLanePosition(objects, lanes, frameCenterX);
-      riskScore = Math.max(riskScore, laneScore);
-      
-      if (laneScore > 0) {
-        riskDetails.push(`Lane deviation: ${this.riskLevels[laneScore]}`);
-      }
-    }
-    
-    // Convert risk score to risk level
-    const riskLevel = this.riskLevels[riskScore];
+    // Prepare risk details
+    const riskDetails = this.riskFactors.map(risk => risk.description).join(', ');
     
     return {
       riskLevel,
-      riskScore,
-      riskDetails: riskDetails.join(", ") || "No significant risks detected"
+      riskScore: this.overallRiskScore,
+      riskFactors: this.riskFactors,
+      riskDetails
     };
   }
 
   /**
-   * Assess risk based on proximity between objects
+   * Assess risks based on proximity between objects
    * @param {Array} objects - List of detected objects
-   * @returns {number} Risk score (0-3)
+   * @returns {Array} List of proximity risk factors
    */
-  _assessObjectProximity(objects) {
-    if (objects.length < 2) {
-      return 0;
-    }
+  _assessProximityRisks(objects) {
+    const proximityRisks = [];
     
-    // Calculate distances between all pairs of objects
-    let minDistance = Infinity;
-    
+    // Check proximity between all pairs of objects
     for (let i = 0; i < objects.length; i++) {
       for (let j = i + 1; j < objects.length; j++) {
-        // Get object centers
-        const center1 = objects[i].center;
-        const center2 = objects[j].center;
+        const obj1 = objects[i];
+        const obj2 = objects[j];
         
-        // Calculate Euclidean distance
+        // Calculate center points
+        const centerX1 = obj1.center ? obj1.center[0] : (obj1.box[0] + obj1.box[2]) / 2;
+        const centerY1 = obj1.center ? obj1.center[1] : (obj1.box[1] + obj1.box[3]) / 2;
+        const centerX2 = obj2.center ? obj2.center[0] : (obj2.box[0] + obj2.box[2]) / 2;
+        const centerY2 = obj2.center ? obj2.center[1] : (obj2.box[1] + obj2.box[3]) / 2;
+        
+        // Calculate distance between objects
         const distance = Math.sqrt(
-          (center1[0] - center2[0])**2 + 
-          (center1[1] - center2[1])**2
+          (centerX2 - centerX1) ** 2 + 
+          (centerY2 - centerY1) ** 2
         );
         
-        // Update minimum distance
-        minDistance = Math.min(minDistance, distance);
+        // Determine risk level based on distance
+        const riskLevel = this._getRiskLevel(distance);
+        
+        // If there's a risk, add it to the list
+        if (riskLevel !== 'none') {
+          proximityRisks.push({
+            type: 'proximity',
+            objects: [obj1.id, obj2.id],
+            objectClasses: [obj1.class, obj2.class],
+            distance,
+            riskLevel,
+            riskScore: this._riskLevelToScore(riskLevel),
+            description: `${riskLevel} proximity risk between ${obj1.class} and ${obj2.class}`
+          });
+        }
       }
     }
     
-    // Determine risk level based on minimum distance
-    if (minDistance < this.proximityHighRisk) {
-      return 3; // High risk
-    } else if (minDistance < this.proximityMediumRisk) {
-      return 2; // Medium risk
-    } else if (minDistance < this.proximityMediumRisk * 1.5) {
-      return 1; // Low risk
-    } else {
-      return 0; // No risk
-    }
+    return proximityRisks;
   }
 
   /**
-   * Assess risk based on object positions relative to lane markings
+   * Assess risks based on object deviation from lanes
    * @param {Array} objects - List of detected objects
    * @param {Array} lanes - List of detected lanes
-   * @param {number} frameCenterX - X-coordinate of the frame center
-   * @returns {number} Risk score (0-3)
+   * @returns {Array} List of lane deviation risk factors
    */
-  _assessLanePosition(objects, lanes, frameCenterX) {
-    if (!lanes || !objects || objects.length === 0) {
-      return 0;
-    }
+  _assessLaneDeviationRisks(objects, lanes) {
+    const laneDeviationRisks = [];
     
-    // Find lane centers if possible
-    let leftLane = null;
-    let rightLane = null;
+    // Only assess vehicles for lane deviation
+    const vehicles = objects.filter(obj => 
+      ['car', 'truck', 'bus', 'motorcycle'].includes(obj.class)
+    );
     
-    for (const lane of lanes) {
-      if (lane.side === 'left') {
-        leftLane = lane;
-      } else if (lane.side === 'right') {
-        rightLane = lane;
-      }
-    }
-    
-    // Calculate lane center
-    let laneCenterX = frameCenterX;
-    
-    // If we have both lanes, we can calculate the lane center
-    if (leftLane && rightLane) {
-      // Use bottom points (closest to the camera) for lane center calculation
-      const leftBottom = leftLane.points[0];
-      const rightBottom = rightLane.points[0];
-      laneCenterX = Math.floor((leftBottom[0] + rightBottom[0]) / 2);
-    }
-    // If we only have one lane, estimate lane center
-    else if (leftLane) {
-      // Assume standard lane width
-      const leftBottom = leftLane.points[0];
-      laneCenterX = leftBottom[0] + 200; // Estimate lane center
-    } else if (rightLane) {
-      const rightBottom = rightLane.points[0];
-      laneCenterX = rightBottom[0] - 200; // Estimate lane center
-    }
-    
-    // Assess each object's position relative to the lane center
-    let maxDeviationScore = 0;
-    
-    for (const obj of objects) {
-      if (['car', 'bus', 'truck'].includes(obj.class)) { // Only assess vehicles
-        const centerX = obj.center[0];
-        
-        // Calculate deviation from lane center
-        const deviation = Math.abs(centerX - laneCenterX);
-        
-        // Determine risk level based on deviation
-        let deviationScore = 0;
-        
-        if (deviation > this.laneDeviationHighRisk) {
-          deviationScore = 3; // High risk
-        } else if (deviation > this.laneDeviationMediumRisk) {
-          deviationScore = 2; // Medium risk
-        } else if (deviation > this.laneDeviationMediumRisk * 0.5) {
-          deviationScore = 1; // Low risk
-        }
-        
-        maxDeviationScore = Math.max(maxDeviationScore, deviationScore);
-      }
-    }
-    
-    return maxDeviationScore;
-  }
-
-  /**
-   * Estimate frame width based on detected lanes
-   * @param {Array} lanes - List of detected lanes
-   * @returns {number} Estimated frame width
-   */
-  _estimateFrameWidth(lanes) {
+    // Skip if no lanes detected
     if (!lanes || lanes.length === 0) {
-      return 640; // Default width
+      return laneDeviationRisks;
     }
     
-    let maxX = 0;
-    
-    for (const lane of lanes) {
-      for (const point of lane.points) {
-        maxX = Math.max(maxX, point[0]);
+    // For each vehicle, check its position relative to lanes
+    for (const vehicle of vehicles) {
+      // Get vehicle center
+      const centerX = vehicle.center ? vehicle.center[0] : (vehicle.box[0] + vehicle.box[2]) / 2;
+      const centerY = vehicle.center ? vehicle.center[1] : (vehicle.box[1] + vehicle.box[3]) / 2;
+      
+      // Calculate distance to nearest lane
+      let minDistance = Infinity;
+      let nearestLane = null;
+      
+      for (const lane of lanes) {
+        const points = lane.points;
+        
+        // Calculate distance from point to line segment
+        for (let i = 0; i < points.length - 1; i++) {
+          const [x1, y1] = points[i];
+          const [x2, y2] = points[i + 1];
+          
+          const distance = this._distanceToLineSegment(centerX, centerY, x1, y1, x2, y2);
+          
+          if (distance < minDistance) {
+            minDistance = distance;
+            nearestLane = lane;
+          }
+        }
+      }
+      
+      // If we found a nearest lane, assess risk
+      if (nearestLane) {
+        // For this demo, consider any distance under 30px as a risk
+        if (minDistance < 30) {
+          const riskLevel = this._getRiskLevel(minDistance * 3); // Scale distance for risk level
+          
+          laneDeviationRisks.push({
+            type: 'lane_deviation',
+            objectId: vehicle.id,
+            objectClass: vehicle.class,
+            laneType: nearestLane.side,
+            distance: minDistance,
+            riskLevel,
+            riskScore: this._riskLevelToScore(riskLevel) * 0.8, // Slightly lower risk than proximity
+            description: `${riskLevel} lane deviation risk for ${vehicle.class}`
+          });
+        }
       }
     }
     
-    return Math.max(640, maxX * 1.2); // Ensure a reasonable width
+    return laneDeviationRisks;
   }
 
   /**
-   * Estimate frame center X-coordinate based on lanes
-   * @param {Array} lanes - List of detected lanes
-   * @param {number} frameWidth - Estimated frame width
-   * @returns {number} Estimated frame center X-coordinate
+   * Calculate overall risk score based on all identified risks
+   * @param {Array} risks - List of risk factors
    */
-  _estimateFrameCenterX(lanes, frameWidth) {
-    if (!lanes || lanes.length < 2) {
-      return frameWidth / 2; // Default to middle of frame
+  _calculateOverallRisk(risks) {
+    if (risks.length === 0) {
+      this.overallRiskScore = 0;
+      return;
     }
     
-    let leftLane = null;
-    let rightLane = null;
+    // Calculate weighted average of risk scores
+    let totalScore = 0;
+    let totalWeight = 0;
     
-    for (const lane of lanes) {
-      if (lane.side === 'left') {
-        leftLane = lane;
-      } else if (lane.side === 'right') {
-        rightLane = lane;
-      }
+    for (const risk of risks) {
+      // Proximity risks are weighted more heavily
+      const weight = risk.type === 'proximity' ? 1.5 : 1.0;
+      totalScore += risk.riskScore * weight;
+      totalWeight += weight;
     }
     
-    if (leftLane && rightLane) {
-      // Use bottom points (closest to the camera) for center calculation
-      const leftX = leftLane.points[0][0];
-      const rightX = rightLane.points[0][0];
-      return Math.floor((leftX + rightX) / 2);
+    this.overallRiskScore = totalWeight > 0 ? (totalScore / totalWeight) * 10 : 0;
+  }
+
+  /**
+   * Get the overall risk score
+   * @returns {number} Overall risk score (0-10)
+   */
+  getOverallRisk() {
+    return this.overallRiskScore;
+  }
+
+  /**
+   * Determine risk level based on distance
+   * @param {number} distance - Distance between objects
+   * @returns {string} Risk level ('high', 'medium', 'low', or 'none')
+   */
+  _getRiskLevel(distance) {
+    if (distance < this.proximityThreshold * 0.3) {
+      return 'high';
+    } else if (distance < this.proximityThreshold * 0.6) {
+      return 'medium';
+    } else if (distance < this.proximityThreshold) {
+      return 'low';
+    } else {
+      return 'none';
     }
-    
-    return frameWidth / 2; // Default to middle of frame
+  }
+
+  /**
+   * Convert risk level to numerical score
+   * @param {string} riskLevel - Risk level ('high', 'medium', 'low', or 'none')
+   * @returns {number} Risk score (0-1)
+   */
+  _riskLevelToScore(riskLevel) {
+    switch (riskLevel) {
+      case 'high': return 1.0;
+      case 'medium': return 0.7;
+      case 'low': return 0.4;
+      case 'none': return 0.0;
+      default: return 0.0;
+    }
+  }
+
+  /**
+   * Calculate distance from a point to a line segment
+   * @param {number} px - Point x-coordinate
+   * @param {number} py - Point y-coordinate
+   * @param {number} x1 - Line segment start x-coordinate
+   * @param {number} y1 - Line segment start y-coordinate
+   * @param {number} x2 - Line segment end x-coordinate
+   * @param {number} y2 - Line segment end y-coordinate
+   * @returns {number} Distance from point to line segment
+   */
+  _distanceToLineSegment(px, py, x1, y1, x2, y2) {
+    const A = px - x1;
+    const B = py - y1;
+    const C = x2 - x1;
+    const D = y2 - y1;
+  
+    const dot = A * C + B * D;
+    const lenSq = C * C + D * D;
+    let param = -1;
+  
+    if (lenSq !== 0) {
+      param = dot / lenSq;
+    }
+  
+    let xx, yy;
+  
+    if (param < 0) {
+      xx = x1;
+      yy = y1;
+    } else if (param > 1) {
+      xx = x2;
+      yy = y2;
+    } else {
+      xx = x1 + param * C;
+      yy = y1 + param * D;
+    }
+  
+    const dx = px - xx;
+    const dy = py - yy;
+  
+    return Math.sqrt(dx * dx + dy * dy);
   }
 }
 

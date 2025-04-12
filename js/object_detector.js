@@ -1,5 +1,4 @@
-const tf = require('@tensorflow/tfjs-node');
-const { createCanvas, loadImage } = require('canvas');
+// No dependencies
 
 class ObjectDetector {
   /**
