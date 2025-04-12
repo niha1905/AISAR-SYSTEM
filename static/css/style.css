@@ -415,6 +415,91 @@ input[type="range"]::-webkit-slider-thumb {
     color: var(--primary-dark);
 }
 
+/* Detection Overlay Styles */
+.detection-overlay {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 30%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.7);
+    color: white;
+    padding: 15px;
+    overflow-y: auto;
+    transition: width 0.3s, opacity 0.3s;
+    box-sizing: border-box;
+    z-index: 10;
+    font-family: monospace;
+}
+
+.detection-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.detection-header h3 {
+    margin: 0;
+    font-size: 1rem;
+    color: white;
+}
+
+.detection-content {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.detection-section {
+    margin-bottom: 15px;
+}
+
+.detection-section h4 {
+    margin: 0 0 10px 0;
+    font-size: 0.9rem;
+    color: var(--primary-light);
+}
+
+.detection-list {
+    list-style: none;
+    padding-left: 0;
+    margin: 0;
+    font-size: 0.85rem;
+}
+
+.detection-list li {
+    margin-bottom: 5px;
+    padding: 5px;
+    background-color: rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+}
+
+.current-decision {
+    font-size: 1.2rem;
+    font-weight: bold;
+    margin-bottom: 8px;
+    color: var(--accent-color);
+}
+
+.decision-explanation {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.8);
+    line-height: 1.4;
+}
+
+.controls-buttons {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.controls-buttons .btn {
+    flex: 1;
+}
+
 /* SHNN & Driver Analytics Styles */
 .metric-card.wide-card {
     grid-column: span 2;

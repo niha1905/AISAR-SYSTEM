@@ -86,15 +86,43 @@ def process_frame(frame):
         objects = object_detector.detect(processed_frame)
         analysis_results['vehicle_count'] = sum(1 for obj in objects if obj['class'] in ['car', 'truck', 'bus', 'motorcycle'])
         analysis_results['pedestrian_count'] = sum(1 for obj in objects if obj['class'] == 'person')
+        
+        # Store detailed objects for real-time display
+        analysis_results['objects'] = [
+            {
+                'class': obj['class'],
+                'confidence': obj['confidence'],
+                'id': obj['id']
+            }
+            for obj in objects
+        ]
     
     # Lane detection
     if settings['detect_lanes']:
         lanes = lane_detector.detect(processed_frame)
+        # Store lane info for real-time display
+        analysis_results['lanes'] = [
+            {
+                'position': lane.get('position', 0),
+                'confidence': lane.get('confidence', 0)
+            }
+            for lane in lanes
+        ]
     
     # Traffic sign detection
     if settings['detect_signs']:
         signs = sign_detector.detect(processed_frame)
         analysis_results['sign_count'] = len(signs)
+        
+        # Store sign info for real-time display
+        analysis_results['signs'] = [
+            {
+                'type': sign.get('type', 'unknown'),
+                'confidence': sign.get('confidence', 0)
+            }
+            for sign in signs
+        ]
+        
         # Visualize signs
         processed_frame = sign_detector.visualize(processed_frame, signs)
     
@@ -105,13 +133,27 @@ def process_frame(frame):
         analysis_results['aisar_risk'] = aisar_model.get_overall_risk()
         
         # Get predictions for SHNN model to use
+        collision_risks = aisar_model.get_collision_risks()
+        trajectories = aisar_model.get_predicted_trajectories()
+        
         predictions = {
-            'collision_risks': aisar_model.get_collision_risks(),
-            'trajectories': aisar_model.get_predicted_trajectories()
+            'collision_risks': collision_risks,
+            'trajectories': trajectories
+        }
+        
+        # Store AISAR predictions for real-time display
+        analysis_results['aisar_predictions'] = {
+            'collision_risks': [
+                {
+                    'object_id': risk.get('object_id', 0),
+                    'risk_level': risk.get('risk_level', 0)
+                }
+                for risk in collision_risks
+            ],
+            'trajectory_count': len(trajectories)
         }
         
         # Visualize AISAR predictions (trajectory lines)
-        trajectories = aisar_model.get_predicted_trajectories()
         for obj_id, points in trajectories.items():
             # Only visualize if we have the object in the current frame
             obj = next((o for o in objects if o['id'] == obj_id), None)
@@ -132,6 +174,16 @@ def process_frame(frame):
     if settings['assess_risk'] and settings['detect_objects']:
         risks = risk_assessor.assess(objects, lanes)
         analysis_results['risk_level'] = risk_assessor.get_overall_risk()
+        
+        # Store detailed risks for real-time display
+        analysis_results['risks'] = [
+            {
+                'type': risk.get('type', 'unknown'),
+                'level': risk.get('level', 'none'),
+                'score': risk.get('score', 0)
+            }
+            for risk in risks
+        ]
     
     # SHNN model for driving decisions
     if settings['use_shnn']:
