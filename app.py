@@ -1,0 +1,240 @@
+import os
+import cv2
+import numpy as np
+import tempfile
+import time
+from flask import Flask, render_template, request, redirect, url_for, jsonify, Response
+from werkzeug.utils import secure_filename
+
+from video_processor import VideoProcessor
+from object_detector import ObjectDetector
+from lane_detector import LaneDetector
+from risk_assessor import RiskAssessor
+from visualizer import Visualizer
+
+# Initialize Flask application
+app = Flask(__name__)
+app.config['UPLOAD_FOLDER'] = 'static/uploads'
+app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50MB max upload size
+app.config['ALLOWED_EXTENSIONS'] = {'mp4', 'avi', 'mov', 'mkv'}
+
+# Ensure upload folder exists
+os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+
+# Global settings with defaults
+settings = {
+    'detect_objects': True,
+    'detect_lanes': True,
+    'assess_risk': True,
+    'object_confidence': 0.5,
+    'lane_confidence': 0.5,
+    'proximity_threshold': 150
+}
+
+# Global instances with default parameters
+object_detector = ObjectDetector(confidence_threshold=settings['object_confidence'])
+lane_detector = LaneDetector(confidence_threshold=settings['lane_confidence'])
+risk_assessor = RiskAssessor(proximity_threshold=settings['proximity_threshold'])
+visualizer = Visualizer()
+
+# Global variables to store analysis results
+analysis_results = {
+    'vehicle_count': 0,
+    'pedestrian_count': 0,
+    'risk_level': 0,
+    'fps': 0,
+    'frame_count': 0,
+    'total_frames': 0
+}
+
+# Video processing globals
+video_processor = None
+processed_video_path = None
+
+def allowed_file(filename):
+    """Check if file has an allowed extension"""
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in app.config['ALLOWED_EXTENSIONS']
+
+def process_frame(frame):
+    """Process a single frame with the selected detectors"""
+    # Process frame
+    processed_frame = frame.copy()
+    objects = []
+    lanes = []
+    risks = []
+    
+    # Object detection
+    if settings['detect_objects']:
+        objects = object_detector.detect(processed_frame)
+        analysis_results['vehicle_count'] = sum(1 for obj in objects if obj['class'] in ['car', 'truck', 'bus', 'motorcycle'])
+        analysis_results['pedestrian_count'] = sum(1 for obj in objects if obj['class'] == 'person')
+    
+    # Lane detection
+    if settings['detect_lanes']:
+        lanes = lane_detector.detect(processed_frame)
+    
+    # Risk assessment
+    if settings['assess_risk'] and settings['detect_objects']:
+        risks = risk_assessor.assess(objects, lanes)
+        analysis_results['risk_level'] = risk_assessor.get_overall_risk()
+    
+    # Visualization
+    if settings['detect_objects']:
+        processed_frame = visualizer.draw_objects(processed_frame, objects)
+    if settings['detect_lanes']:
+        processed_frame = visualizer.draw_lanes(processed_frame, lanes)
+    if settings['assess_risk']:
+        processed_frame = visualizer.draw_risks(processed_frame, risks)
+    
+    return processed_frame
+
+def generate_frames(video_path):
+    """Generator function for streaming processed video frames"""
+    global video_processor, analysis_results
+    
+    # Initialize or reset video processor
+    if video_processor:
+        video_processor.release()
+    
+    video_processor = VideoProcessor(video_path)
+    analysis_results['total_frames'] = video_processor.get_total_frames()
+    analysis_results['frame_count'] = 0
+    
+    # Frame timing for FPS calculation
+    frame_times = []
+    
+    while True:
+        # Get frame
+        success, frame = video_processor.get_next_frame()
+        if not success:
+            break
+        
+        # Record frame processing start time
+        frame_start = time.time()
+        
+        # Process the frame
+        processed_frame = process_frame(frame)
+        
+        # Increment frame counter
+        analysis_results['frame_count'] += 1
+        
+        # Calculate FPS
+        frame_end = time.time()
+        frame_time = frame_end - frame_start
+        frame_times.append(frame_time)
+        if len(frame_times) > 30:  # Calculate average FPS over the last 30 frames
+            frame_times.pop(0)
+        analysis_results['fps'] = 1.0 / (sum(frame_times) / len(frame_times)) if frame_times else 0
+        
+        # Convert to JPEG for streaming
+        ret, buffer = cv2.imencode('.jpg', processed_frame)
+        frame_bytes = buffer.tobytes()
+        
+        # Yield the frame in the format expected by Flask's Response
+        yield (b'--frame\r\n'
+               b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
+        
+        # Small delay to control frame rate (can be adjusted)
+        time.sleep(0.03)
+
+@app.route('/')
+def index():
+    """Main page"""
+    return render_template('index.html', settings=settings)
+
+@app.route('/upload', methods=['POST'])
+def upload_file():
+    """Handle video file upload"""
+    global processed_video_path
+    
+    # Check if a file was uploaded
+    if 'file' not in request.files:
+        return redirect(url_for('index'))
+    
+    file = request.files['file']
+    
+    # If no file selected
+    if file.filename == '':
+        return redirect(url_for('index'))
+    
+    # If valid file
+    if file and allowed_file(file.filename):
+        # Save the file
+        filename = secure_filename(file.filename)
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+        file.save(filepath)
+        
+        # Store the path for processing
+        processed_video_path = filepath
+        
+        return redirect(url_for('analyze'))
+    
+    return redirect(url_for('index'))
+
+@app.route('/analyze')
+def analyze():
+    """Video analysis page"""
+    if not processed_video_path:
+        return redirect(url_for('index'))
+    
+    return render_template('analyze.html', settings=settings)
+
+@app.route('/video_feed')
+def video_feed():
+    """Video streaming route"""
+    if not processed_video_path:
+        return "No video to process", 400
+    
+    return Response(generate_frames(processed_video_path),
+                    mimetype='multipart/x-mixed-replace; boundary=frame')
+
+@app.route('/update_settings', methods=['POST'])
+def update_settings():
+    """Update processing settings via AJAX"""
+    global settings, object_detector, lane_detector, risk_assessor
+    
+    # Update settings from form
+    settings['detect_objects'] = 'detect_objects' in request.form
+    settings['detect_lanes'] = 'detect_lanes' in request.form
+    settings['assess_risk'] = 'assess_risk' in request.form
+    
+    # Update numeric settings with validation
+    try:
+        object_confidence = float(request.form.get('object_confidence', 0.5))
+        settings['object_confidence'] = max(0.1, min(1.0, object_confidence))
+        
+        lane_confidence = float(request.form.get('lane_confidence', 0.5))
+        settings['lane_confidence'] = max(0.1, min(1.0, lane_confidence))
+        
+        proximity_threshold = int(request.form.get('proximity_threshold', 150))
+        settings['proximity_threshold'] = max(50, min(300, proximity_threshold))
+    except (ValueError, TypeError):
+        pass  # Use defaults if conversion fails
+    
+    # Update detector instances with new parameters
+    object_detector = ObjectDetector(confidence_threshold=settings['object_confidence'])
+    lane_detector = LaneDetector(confidence_threshold=settings['lane_confidence'])
+    risk_assessor = RiskAssessor(proximity_threshold=settings['proximity_threshold'])
+    
+    return jsonify({'success': True, 'settings': settings})
+
+@app.route('/get_analysis_results')
+def get_analysis_results():
+    """Return current analysis results as JSON for AJAX updates"""
+    return jsonify(analysis_results)
+
+@app.route('/clear')
+def clear():
+    """Clear the current video and return to upload page"""
+    global processed_video_path, video_processor
+    
+    if video_processor:
+        video_processor.release()
+        video_processor = None
+    
+    processed_video_path = None
+    
+    return redirect(url_for('index'))
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000, debug=False)

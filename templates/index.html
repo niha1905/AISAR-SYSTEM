@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+
+{% block title %}Video Analysis System - Home{% endblock %}
+
+{% block content %}
+<section class="upload-section">
+    <h2>Upload a Video for Analysis</h2>
+    <p>Upload a video file to begin analyzing for objects, lanes, and risk assessment.</p>
+    
+    <form action="{{ url_for('upload_file') }}" method="post" enctype="multipart/form-data" class="upload-form">
+        <div class="file-input-wrapper">
+            <input type="file" name="file" id="file-input" accept=".mp4,.avi,.mov,.mkv">
+            <label for="file-input" class="file-input-label">
+                <span class="file-input-text">Choose a file</span>
+            </label>
+            <span id="file-name">No file selected</span>
+        </div>
+        <button type="submit" class="btn primary-btn">Upload & Analyze</button>
+    </form>
+</section>
+
+<section class="features-section">
+    <h2>System Features</h2>
+    
+    <div class="features-grid">
+        <div class="feature-card">
+            <h3>Object Detection</h3>
+            <ul>
+                <li>Vehicle detection (cars, trucks, buses)</li>
+                <li>Pedestrian detection</li>
+                <li>Object tracking and persistence</li>
+                <li>Position and size analysis</li>
+            </ul>
+        </div>
+        
+        <div class="feature-card">
+            <h3>Lane Detection</h3>
+            <ul>
+                <li>Lane center detection</li>
+                <li>Lane width calculation</li>
+                <li>Lane marking identification</li>
+                <li>Lane position tracking</li>
+            </ul>
+        </div>
+        
+        <div class="feature-card">
+            <h3>Risk Assessment</h3>
+            <ul>
+                <li>Collision risk calculation</li>
+                <li>Object proximity analysis</li>
+                <li>Lane deviation risk</li>
+                <li>Overall risk calculation</li>
+            </ul>
+        </div>
+        
+        <div class="feature-card">
+            <h3>Visualization</h3>
+            <ul>
+                <li>Object bounding boxes</li>
+                <li>Lane marking visualization</li>
+                <li>Risk indicators</li>
+                <li>Real-time metrics display</li>
+            </ul>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('file-input').addEventListener('change', function() {
+    const fileName = this.files[0] ? this.files[0].name : 'No file selected';
+    document.getElementById('file-name').textContent = fileName;
+});
+</script>
+{% endblock %}

@@ -1,0 +1,214 @@
+{% extends 'base.html' %}
+
+{% block title %}Video Analysis System - Analysis{% endblock %}
+
+{% block head %}
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+{% endblock %}
+
+{% block content %}
+<div class="analysis-container">
+    <div class="video-analysis-grid">
+        <div class="video-container">
+            <h2>Video Analysis</h2>
+            <div class="video-wrapper">
+                <img src="{{ url_for('video_feed') }}" alt="Video Analysis" id="video-stream">
+                <div class="loader" id="loading-indicator">
+                    <div class="spinner"></div>
+                    <p>Processing video...</p>
+                </div>
+            </div>
+            <div class="video-controls">
+                <div class="progress-bar-container">
+                    <div class="progress-bar" id="progress-bar">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                    <div class="progress-text" id="progress-text">0%</div>
+                </div>
+                <a href="{{ url_for('clear') }}" class="btn secondary-btn">Back to Upload</a>
+            </div>
+        </div>
+
+        <div class="controls-container">
+            <div class="settings-panel">
+                <h3>Analysis Controls</h3>
+                <form id="settings-form" class="settings-form">
+                    <div class="form-group checkboxes">
+                        <label>
+                            <input type="checkbox" name="detect_objects" id="detect-objects" {% if settings.detect_objects %}checked{% endif %}>
+                            <span class="checkbox-label">Detect Objects</span>
+                        </label>
+                        
+                        <label>
+                            <input type="checkbox" name="detect_lanes" id="detect-lanes" {% if settings.detect_lanes %}checked{% endif %}>
+                            <span class="checkbox-label">Detect Lanes</span>
+                        </label>
+                        
+                        <label>
+                            <input type="checkbox" name="assess_risk" id="assess-risk" {% if settings.assess_risk %}checked{% endif %}>
+                            <span class="checkbox-label">Assess Risk</span>
+                        </label>
+                    </div>
+
+                    <div class="form-group slider">
+                        <label for="object-confidence">Object Detection Confidence: <span id="object-confidence-value">{{ settings.object_confidence }}</span></label>
+                        <input type="range" id="object-confidence" name="object_confidence" min="0.1" max="1.0" step="0.05" value="{{ settings.object_confidence }}">
+                    </div>
+
+                    <div class="form-group slider">
+                        <label for="lane-confidence">Lane Detection Confidence: <span id="lane-confidence-value">{{ settings.lane_confidence }}</span></label>
+                        <input type="range" id="lane-confidence" name="lane_confidence" min="0.1" max="1.0" step="0.05" value="{{ settings.lane_confidence }}">
+                    </div>
+
+                    <div class="form-group slider">
+                        <label for="proximity-threshold">Proximity Risk Threshold: <span id="proximity-threshold-value">{{ settings.proximity_threshold }}</span>px</label>
+                        <input type="range" id="proximity-threshold" name="proximity_threshold" min="50" max="300" step="10" value="{{ settings.proximity_threshold }}">
+                    </div>
+
+                    <button type="submit" class="btn primary-btn">Apply Settings</button>
+                </form>
+            </div>
+
+            <div class="metrics-panel">
+                <h3>Analysis Metrics</h3>
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <h4>Vehicles</h4>
+                        <p class="metric-value" id="vehicle-count">0</p>
+                    </div>
+                    <div class="metric-card">
+                        <p class="metric-value" id="pedestrian-count">0</p>
+                        <h4>Pedestrians</h4>
+                    </div>
+                    <div class="metric-card risk">
+                        <div class="risk-meter-container">
+                            <div class="risk-meter">
+                                <div class="risk-level" id="risk-level-indicator"></div>
+                            </div>
+                            <span class="risk-value" id="risk-value">0/10</span>
+                        </div>
+                        <h4>Risk Level</h4>
+                    </div>
+                    <div class="metric-card">
+                        <p class="metric-value" id="fps-value">0</p>
+                        <h4>FPS</h4>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Elements
+        const videoStream = document.getElementById('video-stream');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        const progressFill = document.getElementById('progress-fill');
+        const progressText = document.getElementById('progress-text');
+        const settingsForm = document.getElementById('settings-form');
+        const objectConfidenceSlider = document.getElementById('object-confidence');
+        const objectConfidenceValue = document.getElementById('object-confidence-value');
+        const laneConfidenceSlider = document.getElementById('lane-confidence');
+        const laneConfidenceValue = document.getElementById('lane-confidence-value');
+        const proximityThresholdSlider = document.getElementById('proximity-threshold');
+        const proximityThresholdValue = document.getElementById('proximity-threshold-value');
+        const vehicleCount = document.getElementById('vehicle-count');
+        const pedestrianCount = document.getElementById('pedestrian-count');
+        const riskLevelIndicator = document.getElementById('risk-level-indicator');
+        const riskValue = document.getElementById('risk-value');
+        const fpsValue = document.getElementById('fps-value');
+
+        // Show loading indicator until video is loaded
+        videoStream.onload = function() {
+            loadingIndicator.style.display = 'none';
+        };
+
+        // Update slider values as they change
+        objectConfidenceSlider.addEventListener('input', function() {
+            objectConfidenceValue.textContent = this.value;
+        });
+
+        laneConfidenceSlider.addEventListener('input', function() {
+            laneConfidenceValue.textContent = this.value;
+        });
+
+        proximityThresholdSlider.addEventListener('input', function() {
+            proximityThresholdValue.textContent = this.value;
+        });
+
+        // Update settings via AJAX
+        settingsForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData(this);
+            
+            // Add checkbox values (they are only included if checked)
+            if (!formData.has('detect_objects')) formData.append('detect_objects', 'off');
+            if (!formData.has('detect_lanes')) formData.append('detect_lanes', 'off');
+            if (!formData.has('assess_risk')) formData.append('assess_risk', 'off');
+            
+            fetch('/update_settings', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                console.log('Settings updated:', data);
+                // You could show a success message here if needed
+            })
+            .catch(error => {
+                console.error('Error updating settings:', error);
+            });
+        });
+
+        // Function to update UI with analysis results
+        function updateAnalysisResults() {
+            fetch('/get_analysis_results')
+                .then(response => response.json())
+                .then(data => {
+                    // Update metrics
+                    vehicleCount.textContent = data.vehicle_count;
+                    pedestrianCount.textContent = data.pedestrian_count;
+                    
+                    // Update risk level (scale from 0-10)
+                    const riskPercentage = (data.risk_level / 10) * 100;
+                    riskLevelIndicator.style.height = riskPercentage + '%';
+                    riskValue.textContent = data.risk_level.toFixed(1) + '/10';
+                    
+                    // Update risk color
+                    if (data.risk_level > 6.5) {
+                        riskLevelIndicator.style.backgroundColor = '#f44336'; // Red
+                    } else if (data.risk_level > 3.5) {
+                        riskLevelIndicator.style.backgroundColor = '#ff9800'; // Orange
+                    } else {
+                        riskLevelIndicator.style.backgroundColor = '#4caf50'; // Green
+                    }
+                    
+                    // Update FPS
+                    fpsValue.textContent = data.fps.toFixed(1);
+                    
+                    // Update progress
+                    if (data.total_frames > 0) {
+                        const progress = (data.frame_count / data.total_frames) * 100;
+                        progressFill.style.width = progress + '%';
+                        progressText.textContent = Math.round(progress) + '%';
+                    }
+                })
+                .catch(error => {
+                    console.error('Error fetching analysis results:', error);
+                });
+        }
+
+        // Update analysis results every second
+        setInterval(updateAnalysisResults, 1000);
+        
+        // Initial update
+        updateAnalysisResults();
+    });
+</script>
+{% endblock %}
