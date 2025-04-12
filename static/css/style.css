@@ -415,6 +415,44 @@ input[type="range"]::-webkit-slider-thumb {
     color: var(--primary-dark);
 }
 
+/* SHNN & Driver Analytics Styles */
+.metric-card.wide-card {
+    grid-column: span 2;
+}
+
+.confidence-bar-container, .safety-score-container {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.confidence-bar, .safety-score-bar {
+    flex-grow: 1;
+    height: 10px;
+    background-color: #eee;
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.confidence-level, .safety-score-level {
+    height: 100%;
+    width: 0%;
+    background-color: var(--success-color);
+    transition: width 0.5s, background-color 0.5s;
+}
+
+.confidence-value {
+    min-width: 40px;
+    font-size: 0.9rem;
+    color: var(--text-light);
+}
+
+.recommendation {
+    margin-bottom: 8px;
+    font-size: 0.9rem;
+}
+
 /* Responsive Adjustments */
 @media (max-width: 900px) {
     .video-analysis-grid {
@@ -431,7 +469,7 @@ input[type="range"]::-webkit-slider-thumb {
         grid-template-columns: 1fr;
     }
     
-    .metric-card.risk {
+    .metric-card.risk, .metric-card.wide-card {
         grid-column: auto;
     }
     

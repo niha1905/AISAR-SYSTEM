@@ -134,6 +134,38 @@
                         <h4>AISAR Risk</h4>
                     </div>
                 </div>
+                
+                <div class="shnn-metrics" id="shnn-metrics-container" style="margin-top: 20px; display: none;">
+                    <h3>SHNN Driving Intelligence</h3>
+                    <div class="metrics-grid">
+                        <div class="metric-card wide-card">
+                            <h4>Current Decision</h4>
+                            <p class="metric-value" id="shnn-decision">-</p>
+                            <div class="confidence-bar-container" style="margin-top: 5px;">
+                                <div class="confidence-bar">
+                                    <div class="confidence-level" id="decision-confidence-indicator" style="width: 0%;"></div>
+                                </div>
+                                <span class="confidence-value" id="decision-confidence-value">0%</span>
+                            </div>
+                        </div>
+                        <div class="metric-card wide-card">
+                            <h4>Driver Safety Score</h4>
+                            <p class="metric-value" id="driver-safety-score">0</p>
+                            <div class="safety-score-container" style="margin-top: 5px;">
+                                <div class="safety-score-bar">
+                                    <div class="safety-score-level" id="safety-score-indicator" style="width: 0%;"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div id="driver-recommendations" style="margin-top: 15px; padding: 10px; background-color: rgba(0,0,0,0.1); border-radius: 5px;">
+                        <h4 style="margin-top: 0;">Recommendations</h4>
+                        <ul id="recommendations-list" style="padding-left: 20px;">
+                            <li class="recommendation">No recommendations available</li>
+                        </ul>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -259,6 +291,74 @@
                     
                     // Update FPS
                     fpsValue.textContent = data.fps.toFixed(1);
+                    
+                    // Update SHNN decision and driver analytics
+                    const shnnMetricsContainer = document.getElementById('shnn-metrics-container');
+                    const shnnDecision = document.getElementById('shnn-decision');
+                    const decisionConfidenceIndicator = document.getElementById('decision-confidence-indicator');
+                    const decisionConfidenceValue = document.getElementById('decision-confidence-value');
+                    const driverSafetyScore = document.getElementById('driver-safety-score');
+                    const safetyScoreIndicator = document.getElementById('safety-score-indicator');
+                    const recommendationsList = document.getElementById('recommendations-list');
+                    
+                    if (data.shnn_decision) {
+                        // Show SHNN metrics container
+                        shnnMetricsContainer.style.display = 'block';
+                        
+                        // Update decision
+                        shnnDecision.textContent = data.shnn_decision.action.toUpperCase();
+                        
+                        // Update confidence
+                        const confidencePercentage = data.shnn_decision.confidence * 100;
+                        decisionConfidenceIndicator.style.width = confidencePercentage + '%';
+                        decisionConfidenceValue.textContent = confidencePercentage.toFixed(0) + '%';
+                        
+                        // Update color based on confidence
+                        if (data.shnn_decision.confidence > 0.7) {
+                            decisionConfidenceIndicator.style.backgroundColor = '#4caf50'; // Green
+                        } else if (data.shnn_decision.confidence > 0.4) {
+                            decisionConfidenceIndicator.style.backgroundColor = '#ff9800'; // Orange
+                        } else {
+                            decisionConfidenceIndicator.style.backgroundColor = '#f44336'; // Red
+                        }
+                    }
+                    
+                    if (data.driver_analytics) {
+                        // Update driver safety score
+                        const safetyScore = data.driver_analytics.safety_scores.overall_safety;
+                        driverSafetyScore.textContent = safetyScore.toFixed(1);
+                        safetyScoreIndicator.style.width = safetyScore + '%';
+                        
+                        // Update color based on safety score
+                        if (safetyScore > 70) {
+                            safetyScoreIndicator.style.backgroundColor = '#4caf50'; // Green
+                            driverSafetyScore.style.color = '#4caf50';
+                        } else if (safetyScore > 40) {
+                            safetyScoreIndicator.style.backgroundColor = '#ff9800'; // Orange
+                            driverSafetyScore.style.color = '#ff9800';
+                        } else {
+                            safetyScoreIndicator.style.backgroundColor = '#f44336'; // Red
+                            driverSafetyScore.style.color = '#f44336';
+                        }
+                        
+                        // Update recommendations
+                        const recommendations = data.driver_analytics.recommendations;
+                        if (recommendations && recommendations.length > 0) {
+                            recommendationsList.innerHTML = '';
+                            
+                            recommendations.forEach(rec => {
+                                const priorityColor = rec.priority === 'high' ? '#f44336' : 
+                                                    rec.priority === 'medium' ? '#ff9800' : '#4caf50';
+                                                    
+                                const li = document.createElement('li');
+                                li.className = 'recommendation';
+                                li.innerHTML = `<span style="color: ${priorityColor};">[${rec.priority.toUpperCase()}]</span> ${rec.message}`;
+                                recommendationsList.appendChild(li);
+                            });
+                        } else {
+                            recommendationsList.innerHTML = '<li class="recommendation">No recommendations available</li>';
+                        }
+                    }
                     
                     // Update progress
                     if (data.total_frames > 0) {
