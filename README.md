@@ -1,10 +1,10 @@
-# VideoAnalytics - Intelligent Video Analysis System
+# AISAR(ARTIFICIAL INTELLIGENCE BASED SITUATIONAL AWARENESS AND ROAD SAFETY SYSTEM) - Intelligent Video Analysis System FOR ROAD SAFETY
 
 An advanced real-time video analysis system that combines computer vision, AI risk assessment, and driver safety analytics for comprehensive traffic scene understanding and autonomous driving decision-making.
 
 ## 🎯 Project Overview
 
-VideoAnalytics is a full-stack application that processes video streams to detect objects, lanes, traffic signs, and assess safety risks. It integrates multiple AI models (AISAR, SHNN) to provide real-time recommendations and safety analytics for driver behavior analysis.
+AISAR is a full-stack application that processes video streams to detect objects, lanes, traffic signs, and assess safety risks. It integrates multiple AI models (AISAR, SHNN) to provide real-time recommendations and safety analytics for driver behavior analysis.
 
 ## 🛠️ Tech Stack
 
