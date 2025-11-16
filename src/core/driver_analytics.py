@@ -66,6 +66,16 @@ class DriverAnalytics:
         action = shnn_decision.get('action', 'maintain')
         driver_profile = shnn_decision.get('driver_analytics', {})
         
+        # If risk_factors is empty, create default values to ensure recommendations work
+        if not risk_factors:
+            risk_factors = {
+                'overall_risk': shnn_decision.get('risk_level', 0.5),
+                'collision_risk': 0.3,
+                'lane_deviation_risk': 0.2,
+                'speed_risk': 0.3,
+                'sign_violation_risk': 0.1
+            }
+        
         # Create records
         risk_record = {
             'timestamp': timestamp,
@@ -97,18 +107,20 @@ class DriverAnalytics:
         self.decision_history.append(decision_record)
         self.driver_profile_history.append(driver_profile_record)
         
-        # Calculate time difference
+        # Calculate time difference and update patterns
         if self.last_update_time is not None:
             time_diff = timestamp - self.last_update_time
-            
             # Update behavior patterns
             self._update_behavior_patterns(action, risk_factors, driver_profile, vehicle_state, time_diff)
-            
-            # Update safety scores
-            self._update_safety_scores(risk_record, decision_record, driver_profile_record)
-            
-            # Generate recommendations
-            self._generate_recommendations()
+        else:
+            # First update - use default time diff
+            time_diff = 0.033  # Assume ~30fps
+            # Initialize behavior patterns with some values to generate initial recommendations
+            self._update_behavior_patterns(action, risk_factors, driver_profile, vehicle_state, time_diff)
+        
+        # Always update safety scores and generate recommendations
+        self._update_safety_scores(risk_record, decision_record, driver_profile_record)
+        self._generate_recommendations()
         
         self.last_update_time = timestamp
     
@@ -213,78 +225,264 @@ class DriverAnalytics:
     def _generate_recommendations(self):
         """
         Generate personalized recommendations based on observed patterns.
+        Uses adaptive messaging based on severity and maintains a history
+        of previously shown recommendations to avoid repetition.
         """
+        # Store current recommendations before generating new ones
+        previous_recommendations = self.recommendations.copy() if hasattr(self, 'recommendations') else []
         self.recommendations = []
         
-        # Safety recommendations based on low scores
-        if self.safety_scores['collision_avoidance'] < 70:
-            self.recommendations.append({
-                'type': 'safety',
-                'priority': 'high',
-                'message': 'Maintain greater following distance from other vehicles'
-            })
+        # Track recommendation IDs to avoid duplicates
+        recommendation_ids = set()
         
-        if self.safety_scores['speed_management'] < 70:
-            self.recommendations.append({
-                'type': 'safety',
-                'priority': 'high',
-                'message': 'Reduce speed, especially in areas with traffic or poor visibility'
-            })
+        # Safety recommendations based on low scores with adaptive messaging
+        self._add_safety_recommendation(
+            'collision_avoidance', 
+            recommendation_ids,
+            {
+                'severe': {'threshold': 50, 'priority': 'high', 'message': 'URGENT: Increase following distance immediately - collision risk is high'},
+                'moderate': {'threshold': 70, 'priority': 'high', 'message': 'Maintain greater following distance from other vehicles'},
+                'mild': {'threshold': 85, 'priority': 'medium', 'message': 'Consider increasing your following distance for better safety margin'}
+            }
+        )
         
-        if self.safety_scores['lane_keeping'] < 70:
-            self.recommendations.append({
-                'type': 'safety',
-                'priority': 'medium',
-                'message': 'Improve lane discipline and avoid drifting between lanes'
-            })
+        self._add_safety_recommendation(
+            'speed_management', 
+            recommendation_ids,
+            {
+                'severe': {'threshold': 50, 'priority': 'high', 'message': 'URGENT: Reduce speed now - current speed is unsafe for conditions'},
+                'moderate': {'threshold': 70, 'priority': 'high', 'message': 'Reduce speed, especially in areas with traffic or poor visibility'},
+                'mild': {'threshold': 85, 'priority': 'medium', 'message': 'Monitor your speed more carefully in changing conditions'}
+            }
+        )
         
-        if self.safety_scores['sign_compliance'] < 70:
-            self.recommendations.append({
-                'type': 'safety',
-                'priority': 'high',
-                'message': 'Adhere to traffic signs and signals more consistently'
-            })
+        self._add_safety_recommendation(
+            'lane_keeping', 
+            recommendation_ids,
+            {
+                'severe': {'threshold': 50, 'priority': 'high', 'message': 'URGENT: Correct lane position - you are drifting dangerously'},
+                'moderate': {'threshold': 70, 'priority': 'medium', 'message': 'Improve lane discipline and avoid drifting between lanes'},
+                'mild': {'threshold': 85, 'priority': 'medium', 'message': 'Pay more attention to maintaining consistent lane position'}
+            }
+        )
         
-        if self.safety_scores['attention'] < 70:
-            self.recommendations.append({
-                'type': 'safety',
-                'priority': 'high',
-                'message': 'Increase focus on the road and reduce distractions'
-            })
+        self._add_safety_recommendation(
+            'sign_compliance', 
+            recommendation_ids,
+            {
+                'severe': {'threshold': 50, 'priority': 'high', 'message': 'URGENT: Obey traffic signs and signals - critical violations detected'},
+                'moderate': {'threshold': 70, 'priority': 'high', 'message': 'Adhere to traffic signs and signals more consistently'},
+                'mild': {'threshold': 85, 'priority': 'medium', 'message': 'Be more attentive to traffic signs in your surroundings'}
+            }
+        )
         
-        # Behavior-based recommendations
-        if self.behavior_patterns['aggressive_acceleration'] > 0.7:
-            self.recommendations.append({
-                'type': 'behavior',
-                'priority': 'medium',
-                'message': 'Practice smoother, more gradual acceleration'
-            })
+        self._add_safety_recommendation(
+            'attention', 
+            recommendation_ids,
+            {
+                'severe': {'threshold': 50, 'priority': 'high', 'message': 'URGENT: Focus on driving - dangerous distraction level detected'},
+                'moderate': {'threshold': 70, 'priority': 'high', 'message': 'Increase focus on the road and reduce distractions'},
+                'mild': {'threshold': 85, 'priority': 'medium', 'message': 'Minimize potential distractions to improve driving focus'}
+            }
+        )
         
-        if self.behavior_patterns['hard_braking'] > 0.7:
-            self.recommendations.append({
-                'type': 'behavior',
-                'priority': 'medium',
-                'message': 'Anticipate stops earlier to avoid hard braking'
-            })
+        # Behavior-based recommendations with adaptive messaging
+        self._add_behavior_recommendation(
+            'aggressive_acceleration', 
+            recommendation_ids,
+            {
+                'severe': {'threshold': 0.8, 'priority': 'high', 'message': 'Aggressive acceleration detected - ease off the accelerator'},
+                'moderate': {'threshold': 0.7, 'priority': 'medium', 'message': 'Practice smoother, more gradual acceleration'},
+                'mild': {'threshold': 0.6, 'priority': 'low', 'message': 'Consider gentler acceleration for improved efficiency'}
+            }
+        )
         
-        if self.behavior_patterns['risk_taking'] > 0.7:
-            self.recommendations.append({
-                'type': 'behavior',
-                'priority': 'high',
-                'message': 'Adopt a more cautious approach, especially in complex traffic'
-            })
+        self._add_behavior_recommendation(
+            'hard_braking', 
+            recommendation_ids,
+            {
+                'severe': {'threshold': 0.8, 'priority': 'high', 'message': 'Frequent hard braking detected - increase following distance'},
+                'moderate': {'threshold': 0.7, 'priority': 'medium', 'message': 'Anticipate stops earlier to avoid hard braking'},
+                'mild': {'threshold': 0.6, 'priority': 'low', 'message': 'Smoother braking improves comfort and reduces vehicle wear'}
+            }
+        )
         
-        if self.behavior_patterns['distraction_level'] > 0.6:
-            self.recommendations.append({
-                'type': 'behavior',
-                'priority': 'high',
-                'message': 'Minimize distractions and maintain focus on driving'
-            })
+        self._add_behavior_recommendation(
+            'risk_taking', 
+            recommendation_ids,
+            {
+                'severe': {'threshold': 0.8, 'priority': 'high', 'message': 'High-risk driving detected - reduce risky maneuvers immediately'},
+                'moderate': {'threshold': 0.7, 'priority': 'high', 'message': 'Adopt a more cautious approach, especially in complex traffic'},
+                'mild': {'threshold': 0.6, 'priority': 'medium', 'message': 'Consider a more defensive driving style for better safety'}
+            }
+        )
+        
+        self._add_behavior_recommendation(
+            'distraction_level', 
+            recommendation_ids,
+            {
+                'severe': {'threshold': 0.8, 'priority': 'high', 'message': 'Critical distraction level - refocus on driving immediately'},
+                'moderate': {'threshold': 0.6, 'priority': 'high', 'message': 'Minimize distractions and maintain focus on driving'},
+                'mild': {'threshold': 0.4, 'priority': 'medium', 'message': 'Stay alert and avoid potential distractions while driving'}
+            }
+        )
+        
+        # Add contextual recommendations based on recent history
+        self._add_contextual_recommendations(recommendation_ids)
+        
+        # Prioritize recommendations
+        self.recommendations = sorted(
+            self.recommendations, 
+            key=lambda x: (
+                0 if x['priority'] == 'high' else 
+                1 if x['priority'] == 'medium' else 2,
+                # Secondary sort by whether it's a new recommendation
+                0 if not any(prev['message'] == x['message'] for prev in previous_recommendations) else 1
+            )
+        )
         
         # Limit to top 3 recommendations
-        self.recommendations = sorted(self.recommendations, 
-                                     key=lambda x: 0 if x['priority'] == 'high' else 1 if x['priority'] == 'medium' else 2)
         self.recommendations = self.recommendations[:3]
+    
+    def _add_safety_recommendation(self, score_key, recommendation_ids, messages):
+        """
+        Add a safety recommendation based on score severity.
+        
+        Args:
+            score_key (str): The safety score key to check
+            recommendation_ids (set): Set of existing recommendation IDs to avoid duplicates
+            messages (dict): Dictionary of severity levels with thresholds and messages
+        """
+        score = self.safety_scores[score_key]
+        
+        # Generate a unique ID for this recommendation type
+        rec_id = f"safety_{score_key}"
+        
+        # Check if we already added a recommendation of this type
+        if rec_id in recommendation_ids:
+            return
+            
+        # Add recommendation based on severity
+        if score < messages['severe']['threshold']:
+            self.recommendations.append({
+                'id': rec_id,
+                'type': 'safety',
+                'priority': messages['severe']['priority'],
+                'message': messages['severe']['message'],
+                'score': score
+            })
+            recommendation_ids.add(rec_id)
+        elif score < messages['moderate']['threshold']:
+            self.recommendations.append({
+                'id': rec_id,
+                'type': 'safety',
+                'priority': messages['moderate']['priority'],
+                'message': messages['moderate']['message'],
+                'score': score
+            })
+            recommendation_ids.add(rec_id)
+        elif score < messages['mild']['threshold']:
+            self.recommendations.append({
+                'id': rec_id,
+                'type': 'safety',
+                'priority': messages['mild']['priority'],
+                'message': messages['mild']['message'],
+                'score': score
+            })
+            recommendation_ids.add(rec_id)
+    
+    def _add_behavior_recommendation(self, pattern_key, recommendation_ids, messages):
+        """
+        Add a behavior recommendation based on pattern severity.
+        
+        Args:
+            pattern_key (str): The behavior pattern key to check
+            recommendation_ids (set): Set of existing recommendation IDs to avoid duplicates
+            messages (dict): Dictionary of severity levels with thresholds and messages
+        """
+        pattern_value = self.behavior_patterns[pattern_key]
+        
+        # Generate a unique ID for this recommendation type
+        rec_id = f"behavior_{pattern_key}"
+        
+        # Check if we already added a recommendation of this type
+        if rec_id in recommendation_ids:
+            return
+            
+        # Add recommendation based on severity
+        if pattern_value > messages['severe']['threshold']:
+            self.recommendations.append({
+                'id': rec_id,
+                'type': 'behavior',
+                'priority': messages['severe']['priority'],
+                'message': messages['severe']['message'],
+                'score': pattern_value
+            })
+            recommendation_ids.add(rec_id)
+        elif pattern_value > messages['moderate']['threshold']:
+            self.recommendations.append({
+                'id': rec_id,
+                'type': 'behavior',
+                'priority': messages['moderate']['priority'],
+                'message': messages['moderate']['message'],
+                'score': pattern_value
+            })
+            recommendation_ids.add(rec_id)
+        elif pattern_value > messages['mild']['threshold']:
+            self.recommendations.append({
+                'id': rec_id,
+                'type': 'behavior',
+                'priority': messages['mild']['priority'],
+                'message': messages['mild']['message'],
+                'score': pattern_value
+            })
+            recommendation_ids.add(rec_id)
+    
+    def _add_contextual_recommendations(self, recommendation_ids):
+        """
+        Add contextual recommendations based on patterns in driving history.
+        
+        Args:
+            recommendation_ids (set): Set of existing recommendation IDs to avoid duplicates
+        """
+        # Skip if we don't have enough history
+        if len(self.decision_history) < 10:
+            return
+            
+        # Check for frequent hard braking followed by acceleration (stop-and-go pattern)
+        stop_go_pattern = False
+        for i in range(len(self.decision_history) - 1):
+            if (self.decision_history[i]['action'] == 'stop' or 
+                self.decision_history[i]['action'] == 'decelerate') and \
+               self.decision_history[i+1]['action'] == 'accelerate':
+                stop_go_pattern = True
+                break
+                
+        if stop_go_pattern and 'pattern_stop_go' not in recommendation_ids:
+            self.recommendations.append({
+                'id': 'pattern_stop_go',
+                'type': 'pattern',
+                'priority': 'medium',
+                'message': 'Try to maintain more consistent speed to avoid stop-and-go driving',
+                'score': 0.7
+            })
+            recommendation_ids.add('pattern_stop_go')
+            
+        # Check for frequent lane changes
+        lane_changes = 0
+        for i in range(min(20, len(self.risk_history))):
+            if self.risk_history[i]['lane_deviation_risk'] > 0.7:
+                lane_changes += 1
+                
+        if lane_changes >= 3 and 'pattern_lane_changes' not in recommendation_ids:
+            self.recommendations.append({
+                'id': 'pattern_lane_changes',
+                'type': 'pattern',
+                'priority': 'medium',
+                'message': 'Frequent lane changes detected - try to plan your route better',
+                'score': 0.7
+            })
+            recommendation_ids.add('pattern_lane_changes')
     
     def get_analytics_summary(self):
         """

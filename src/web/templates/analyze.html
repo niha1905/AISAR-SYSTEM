@@ -1,0 +1,1693 @@
+{% extends 'base.html' %}
+
+{% block title %}Video Analysis System - Analysis{% endblock %}
+
+{% block head %}
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<style>
+    .analysis-container {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+    }
+    
+    .video-analysis-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+    }
+    
+    @media (max-width: 768px) {
+        .video-analysis-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+    
+    .video-container {
+        background-color: #f5f5f5;
+        border-radius: 8px;
+        padding: 15px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .video-wrapper {
+        position: relative;
+        width: 100%;
+        border-radius: 4px;
+        overflow: hidden;
+        margin-bottom: 15px;
+    }
+    
+    #video-stream {
+        width: 100%;
+        display: block;
+    }
+    
+    .loader {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0,0,0,0.7);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        color: white;
+    }
+    
+    .spinner {
+        border: 5px solid rgba(255,255,255,0.3);
+        border-radius: 50%;
+        border-top: 5px solid white;
+        width: 40px;
+        height: 40px;
+        animation: spin 1s linear infinite;
+        margin-bottom: 10px;
+    }
+    
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+    
+    @keyframes pulse {
+        0% { opacity: 0.6; }
+        50% { opacity: 1; }
+        100% { opacity: 0.6; }
+    }
+    
+    .loading-pulse {
+        animation: pulse 1.5s infinite ease-in-out;
+    }
+    
+    @keyframes pulse-animation {
+        0% { 
+            box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.7);
+            transform: scale(1);
+        }
+        70% { 
+            box-shadow: 0 0 0 10px rgba(76, 175, 80, 0);
+            transform: scale(1.05);
+        }
+        100% { 
+            box-shadow: 0 0 0 0 rgba(76, 175, 80, 0);
+            transform: scale(1);
+        }
+    }
+    
+    .pulse-animation {
+        animation: pulse-animation 1.5s infinite;
+    }
+    
+    .spinner-icon {
+        display: inline-block;
+        animation: spin 1s linear infinite;
+    }
+    
+    .detection-overlay {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        width: 250px;
+        background-color: rgba(0,0,0,0.7);
+        color: white;
+        border-radius: 8px;
+        padding: 10px;
+        font-size: 14px;
+        z-index: 10;
+    }
+    
+    .detection-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+        border-bottom: 1px solid rgba(255,255,255,0.2);
+        padding-bottom: 5px;
+    }
+    
+    .detection-header h3 {
+        margin: 0;
+        font-size: 16px;
+    }
+    
+    .detection-section {
+        margin-bottom: 10px;
+    }
+    
+    .detection-section h4 {
+        margin: 0 0 5px 0;
+        font-size: 14px;
+        color: rgba(255,255,255,0.8);
+    }
+    
+    .detection-list {
+        list-style-type: none;
+        padding: 0;
+        margin: 0;
+    }
+    
+    .detection-list li {
+        margin-bottom: 3px;
+    }
+    
+    .current-decision {
+        font-size: 18px;
+        font-weight: bold;
+        margin-bottom: 5px;
+    }
+    
+    .decision-explanation {
+        font-size: 12px;
+        color: rgba(255,255,255,0.8);
+    }
+    
+    .progress-bar-container {
+        display: flex;
+        align-items: center;
+        margin-bottom: 15px;
+    }
+    
+    .progress-bar {
+        flex-grow: 1;
+        height: 10px;
+        background-color: #e0e0e0;
+        border-radius: 5px;
+        overflow: hidden;
+        margin-right: 10px;
+    }
+    
+    .progress-fill {
+        height: 100%;
+        background-color: #4caf50;
+        width: 0%;
+        transition: width 0.3s ease;
+    }
+    
+    .progress-text {
+        font-size: 14px;
+        min-width: 40px;
+        text-align: right;
+    }
+    
+    .controls-container {
+        background-color: #f5f5f5;
+        border-radius: 8px;
+        padding: 15px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .settings-panel {
+        margin-bottom: 20px;
+    }
+    
+    .settings-form {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+    
+    .form-group {
+        margin-bottom: 10px;
+    }
+    
+    .form-group.checkboxes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+    }
+    
+    .form-group.slider {
+        margin-bottom: 15px;
+    }
+    
+    .checkbox-label {
+        margin-left: 5px;
+    }
+    
+    .controls-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 15px;
+    }
+    
+    .btn {
+        padding: 10px 20px;
+        border: none;
+        border-radius: 30px;
+        cursor: pointer;
+        font-weight: 600;
+        transition: all 0.3s ease;
+        position: relative;
+        overflow: hidden;
+        font-size: 14px;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    
+    .btn::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 5px;
+        height: 5px;
+        background: rgba(255,255,255,0.5);
+        opacity: 0;
+        border-radius: 100%;
+        transform: scale(1, 1) translate(-50%);
+        transform-origin: 50% 50%;
+    }
+    
+    .btn:focus:not(:active)::after {
+        animation: ripple 1s ease-out;
+    }
+    
+    @keyframes ripple {
+        0% {
+            transform: scale(0, 0);
+            opacity: 0.5;
+        }
+        20% {
+            transform: scale(25, 25);
+            opacity: 0.3;
+        }
+        100% {
+            opacity: 0;
+            transform: scale(40, 40);
+        }
+    }
+    
+    .primary-btn {
+        background: linear-gradient(135deg, #4caf50, #388e3c);
+        color: white;
+    }
+    
+    .primary-btn:hover {
+        background: linear-gradient(135deg, #388e3c, #2e7d32);
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+    }
+    
+    .primary-btn:active {
+        transform: translateY(1px);
+        box-shadow: 0 2px 3px rgba(0,0,0,0.1);
+    }
+    
+    .secondary-btn {
+        background: linear-gradient(135deg, #ffffff, #f5f5f5);
+        color: #333;
+        border: 1px solid #e0e0e0;
+    }
+    
+    .secondary-btn:hover {
+        background: linear-gradient(135deg, #f5f5f5, #e0e0e0);
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+    
+    .secondary-btn:active {
+        transform: translateY(1px);
+        box-shadow: 0 2px 3px rgba(0,0,0,0.05);
+    }
+    
+    .btn-icon {
+        margin-right: 8px;
+        font-size: 16px;
+        display: inline-block;
+        transition: transform 0.3s ease;
+    }
+    
+    .btn:hover .btn-icon {
+        transform: scale(1.2);
+    }
+    
+    .recommendations-panel {
+        background-color: #f9f9f9;
+        background-image: linear-gradient(to bottom, #ffffff, #f5f5f5);
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+        border-left: 5px solid #4caf50;
+        box-shadow: 0 3px 10px rgba(0,0,0,0.08);
+        position: relative;
+        overflow: hidden;
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+    
+    .recommendations-panel:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 6px 15px rgba(0,0,0,0.12);
+    }
+    
+    .recommendations-panel::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 100px;
+        height: 100px;
+        background: radial-gradient(circle at top right, rgba(76, 175, 80, 0.1), transparent 70%);
+        z-index: 0;
+    }
+    
+    .recommendations-panel h4 {
+        margin-top: 0;
+        margin-bottom: 15px;
+        color: #333;
+        font-size: 18px;
+        position: relative;
+        display: inline-block;
+        z-index: 1;
+    }
+    
+    .recommendations-panel h4::after {
+        content: '';
+        position: absolute;
+        bottom: -5px;
+        left: 0;
+        width: 50px;
+        height: 2px;
+        background-color: #4caf50;
+    }
+    
+    #recommendations-list {
+        padding-left: 5px;
+        margin: 0;
+        list-style-type: none;
+        position: relative;
+        z-index: 1;
+    }
+    
+    .recommendation {
+        margin-bottom: 12px;
+        line-height: 1.5;
+        padding: 10px 15px;
+        background-color: white;
+        border-radius: 8px;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        position: relative;
+        padding-left: 35px;
+        transition: all 0.3s ease;
+        border-left: 4px solid #4caf50;
+    }
+    
+    .recommendation:hover {
+        transform: translateX(5px);
+        box-shadow: 0 3px 8px rgba(0,0,0,0.1);
+    }
+    
+    .recommendation::before {
+        content: 'i';
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #4caf50;
+        font-weight: bold;
+        font-size: 16px;
+    }
+    
+    /* Priority-based styling */
+    .recommendation.high-priority {
+        border-left: 4px solid #f44336;
+        background-color: rgba(244, 67, 54, 0.05);
+    }
+    
+    .recommendation.high-priority::before {
+        content: '!';
+        color: #f44336;
+        font-weight: bold;
+    }
+    
+    .recommendation.medium-priority {
+        border-left: 4px solid #ff9800;
+        background-color: rgba(255, 152, 0, 0.05);
+    }
+    
+    .recommendation.medium-priority::before {
+        content: '•';
+        color: #ff9800;
+    }
+    
+    .recommendation.low-priority {
+        border-left: 4px solid #4caf50;
+        background-color: rgba(76, 175, 80, 0.05);
+    }
+    
+    .recommendation.low-priority::before {
+        content: '✓';
+        color: #4caf50;
+    }
+    
+    /* Urgent recommendations */
+    .recommendation.urgent {
+        animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+        0% { box-shadow: 0 0 0 0 rgba(244, 67, 54, 0.4); }
+        70% { box-shadow: 0 0 0 10px rgba(244, 67, 54, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(244, 67, 54, 0); }
+    }
+    
+    /* Metrics Panel Styles */
+    .metrics-panel {
+        background-color: #f9f9f9;
+        background-image: linear-gradient(to bottom, #ffffff, #f5f5f5);
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        border: 1px solid #e0e0e0;
+        transition: box-shadow 0.3s ease;
+    }
+    
+    .metrics-panel:hover {
+        box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+    }
+    
+    .metrics-panel h4 {
+        margin-top: 0;
+        margin-bottom: 15px;
+        color: #333;
+        border-bottom: 1px solid #eee;
+        padding-bottom: 8px;
+    }
+    
+    .metrics-panel h5 {
+        margin-top: 15px;
+        margin-bottom: 10px;
+        color: #555;
+        font-size: 14px;
+    }
+    
+    .metrics-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 15px;
+        margin-bottom: 20px;
+    }
+    
+    .metric-item {
+        background-color: white;
+        border-radius: 8px;
+        padding: 15px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        border: 1px solid #eaeaea;
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .metric-item:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+    
+    .metric-item::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 4px;
+        background: #4caf50;
+    }
+    
+    .metric-item:nth-child(2)::before {
+        background: #2196f3;
+    }
+    
+    .metric-item:nth-child(3)::before {
+        background: #ff9800;
+    }
+    
+    .metric-item:nth-child(4)::before {
+        background: #9c27b0;
+    }
+    
+    .metric-icon {
+        font-size: 24px;
+        margin-bottom: 10px;
+        color: #555;
+    }
+    
+    .metric-label {
+        font-size: 13px;
+        color: #666;
+        margin-bottom: 8px;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    
+    .metric-value {
+        font-size: 28px;
+        font-weight: bold;
+        color: #333;
+        transition: color 0.3s ease;
+    }
+    
+    .metric-item:hover .metric-value {
+        color: #4caf50;
+    }
+    
+    .metric-item:nth-child(2):hover .metric-value {
+        color: #2196f3;
+    }
+    
+    .metric-item:nth-child(3):hover .metric-value {
+        color: #ff9800;
+    }
+    
+    .metric-item:nth-child(4):hover .metric-value {
+        color: #9c27b0;
+    }
+    
+    /* Risk Metrics Styles */
+    .risk-metrics {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 15px;
+        margin-bottom: 20px;
+    }
+    
+    .risk-item {
+        background-color: white;
+        border-radius: 10px;
+        padding: 15px;
+        box-shadow: 0 3px 6px rgba(0,0,0,0.08);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+        border: 1px solid #eaeaea;
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .risk-item:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 6px 12px rgba(0,0,0,0.12);
+    }
+    
+    .risk-item::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 4px;
+    }
+    
+    .risk-item:first-child::before {
+        background: linear-gradient(to right, #4caf50, #f44336);
+    }
+    
+    .risk-item:last-child::before {
+        background: linear-gradient(to right, #2196f3, #ff9800);
+    }
+    
+    .risk-label {
+        font-size: 14px;
+        color: #555;
+        margin-bottom: 10px;
+        text-align: center;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    
+    .risk-indicator-container {
+        width: 40px;
+        height: 120px;
+        background-color: #f5f5f5;
+        border-radius: 20px;
+        overflow: hidden;
+        margin: 10px 0;
+        position: relative;
+        box-shadow: inset 0 2px 5px rgba(0,0,0,0.1);
+        border: 1px solid #e0e0e0;
+    }
+    
+    .risk-indicator {
+        position: absolute;
+        bottom: 0;
+        width: 100%;
+        background-color: #4caf50;
+        height: 0%;
+        transition: height 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275), 
+                    background-color 0.5s ease;
+        box-shadow: 0 -2px 5px rgba(0,0,0,0.1);
+    }
+    
+    .risk-indicator::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 5px;
+        background-color: rgba(255,255,255,0.3);
+        border-radius: 5px 5px 0 0;
+    }
+    
+    .risk-value {
+        font-size: 18px;
+        font-weight: bold;
+        color: #333;
+        margin-top: 10px;
+        transition: color 0.3s ease;
+        position: relative;
+    }
+    
+    .risk-value::after {
+        content: '';
+        position: absolute;
+        bottom: -5px;
+        left: 0;
+        width: 0;
+        height: 2px;
+        background-color: #4caf50;
+        transition: width 0.3s ease;
+    }
+    
+    .risk-item:hover .risk-value::after {
+        width: 100%;
+    }
+    
+    /* SHNN Decision Styles */
+    .shnn-metrics {
+        background-color: white;
+        border-radius: 10px;
+        padding: 20px;
+        box-shadow: 0 3px 8px rgba(0,0,0,0.08);
+        margin-bottom: 20px;
+        border: 1px solid #eaeaea;
+        position: relative;
+        overflow: hidden;
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+    
+    .shnn-metrics:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 6px 15px rgba(0,0,0,0.12);
+    }
+    
+    .shnn-metrics::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 4px;
+        background: linear-gradient(to right, #3f51b5, #2196f3);
+    }
+    
+    .shnn-metrics h5 {
+        color: #3f51b5;
+        font-size: 16px;
+        margin-top: 0;
+        margin-bottom: 15px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        position: relative;
+        display: inline-block;
+    }
+    
+    .shnn-metrics h5::after {
+        content: '';
+        position: absolute;
+        bottom: -5px;
+        left: 0;
+        width: 40px;
+        height: 2px;
+        background-color: #3f51b5;
+    }
+    
+    .shnn-decision-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+    
+    .shnn-decision {
+        font-size: 32px;
+        font-weight: bold;
+        color: #333;
+        margin-bottom: 15px;
+        text-align: center;
+        text-shadow: 1px 1px 1px rgba(0,0,0,0.1);
+        transition: color 0.3s ease, transform 0.3s ease;
+        padding: 10px 20px;
+        border-radius: 30px;
+        background-color: #f5f5f5;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+    }
+    
+    .shnn-metrics:hover .shnn-decision {
+        transform: scale(1.05);
+    }
+    
+    .confidence-bar-container {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        margin-top: 10px;
+    }
+    
+    .confidence-bar {
+        flex-grow: 1;
+        height: 12px;
+        background-color: #f0f0f0;
+        border-radius: 6px;
+        overflow: hidden;
+        margin-right: 12px;
+        box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);
+    }
+    
+    .confidence-fill {
+        height: 100%;
+        background-color: #4caf50;
+        width: 0%;
+        transition: width 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275), 
+                    background-color 0.5s ease;
+        position: relative;
+    }
+    
+    .confidence-fill::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 5px;
+        height: 100%;
+        background-color: rgba(255,255,255,0.5);
+        border-radius: 0 6px 6px 0;
+    }
+    
+    .confidence-value {
+        font-size: 16px;
+        font-weight: bold;
+        color: #333;
+        min-width: 50px;
+        text-align: right;
+        transition: color 0.3s ease;
+    }
+    
+    /* Driver Safety Score Styles */
+    .driver-metrics {
+        background-color: white;
+        border-radius: 10px;
+        padding: 20px;
+        box-shadow: 0 3px 8px rgba(0,0,0,0.08);
+        margin-bottom: 20px;
+        border: 1px solid #eaeaea;
+        position: relative;
+        overflow: hidden;
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+    
+    .driver-metrics:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 6px 15px rgba(0,0,0,0.12);
+    }
+    
+    .driver-metrics::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 4px;
+        background: linear-gradient(to right, #ff9800, #f44336);
+    }
+    
+    .driver-metrics h5 {
+        color: #ff9800;
+        font-size: 16px;
+        margin-top: 0;
+        margin-bottom: 15px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        position: relative;
+        display: inline-block;
+    }
+    
+    .driver-metrics h5::after {
+        content: '';
+        position: absolute;
+        bottom: -5px;
+        left: 0;
+        width: 40px;
+        height: 2px;
+        background-color: #ff9800;
+    }
+    
+    .safety-score-container {
+        display: flex;
+        align-items: center;
+        margin-top: 15px;
+        position: relative;
+    }
+    
+    .safety-score-bar {
+        flex-grow: 1;
+        height: 18px;
+        background-color: #f0f0f0;
+        border-radius: 9px;
+        overflow: hidden;
+        margin-right: 15px;
+        box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);
+        position: relative;
+    }
+    
+    .safety-score-bar::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: repeating-linear-gradient(
+            45deg,
+            transparent,
+            transparent 10px,
+            rgba(0,0,0,0.03) 10px,
+            rgba(0,0,0,0.03) 20px
+        );
+        z-index: 1;
+        border-radius: 9px;
+    }
+    
+    .safety-score-fill {
+        height: 100%;
+        background: linear-gradient(to right, #f44336, #ff9800, #4caf50);
+        width: 0%;
+        transition: width 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        position: relative;
+        z-index: 2;
+    }
+    
+    .safety-score-fill::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 5px;
+        height: 100%;
+        background-color: rgba(255,255,255,0.5);
+        border-radius: 0 9px 9px 0;
+    }
+    
+    .safety-score-value {
+        font-size: 24px;
+        font-weight: bold;
+        color: #333;
+        min-width: 50px;
+        text-align: right;
+        transition: all 0.3s ease;
+        position: relative;
+    }
+    
+    .safety-score-value::after {
+        content: '/100';
+        font-size: 14px;
+        color: #999;
+        margin-left: 2px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="analysis-container">
+    <div class="video-analysis-grid">
+        <div class="video-container">
+            <h2>Video Analysis</h2>
+            <div class="video-wrapper">
+                <img src="{{ url_for('video_feed') }}" alt="Video Analysis" id="video-stream">
+                <div class="loader" id="loading-indicator">
+                    <div class="spinner"></div>
+                    <p>Processing video...</p>
+                </div>
+                
+                <!-- Real-time detection overlay -->
+                <div id="detection-overlay" class="detection-overlay">
+                    <div class="detection-header">
+                        <h3>Real-time Detection</h3>
+                        <span id="current-frame">Frame: 0</span>
+                    </div>
+                    <div class="detection-content">
+                        <div class="detection-section">
+                            <h4>Objects</h4>
+                            <ul id="objects-list" class="detection-list"></ul>
+                        </div>
+                        <div class="detection-section">
+                            <h4>Risk Factors</h4>
+                            <ul id="risks-list" class="detection-list"></ul>
+                        </div>
+                        <div class="detection-section">
+                            <h4>SHNN Decision</h4>
+                            <div id="current-decision" class="current-decision">-</div>
+                            <div id="decision-explanation" class="decision-explanation">No decision available</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="video-controls">
+                <div class="progress-bar-container">
+                    <div class="progress-bar" id="progress-bar">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                    <div class="progress-text" id="progress-text">0%</div>
+                </div>
+                <div class="controls-buttons">
+                    <button id="toggle-overlay-btn" class="btn secondary-btn">Toggle Detection Overlay</button>
+                    <a href="{{ url_for('clear') }}" class="btn secondary-btn">Back to Upload</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="controls-container">
+            <div class="settings-panel">
+                <h3>Analysis Controls</h3>
+                <form id="settings-form" class="settings-form">
+                    <div class="form-group checkboxes">
+                        <label>
+                            <input type="checkbox" name="detect_objects" id="detect-objects" {% if settings.detect_objects %}checked{% endif %}>
+                            <span class="checkbox-label">Detect Objects</span>
+                        </label>
+                        
+                        <label>
+                            <input type="checkbox" name="detect_lanes" id="detect-lanes" {% if settings.detect_lanes %}checked{% endif %}>
+                            <span class="checkbox-label">Detect Lanes</span>
+                        </label>
+                        
+                        <label>
+                            <input type="checkbox" name="detect_signs" id="detect-signs" {% if settings.detect_signs %}checked{% endif %}>
+                            <span class="checkbox-label">Detect Signs</span>
+                        </label>
+                        
+                        <label>
+                            <input type="checkbox" name="assess_risk" id="assess-risk" {% if settings.assess_risk %}checked{% endif %}>
+                            <span class="checkbox-label">Assess Risk</span>
+                        </label>
+                        
+                        <label>
+                            <input type="checkbox" name="use_aisar" id="use-aisar" {% if settings.use_aisar %}checked{% endif %}>
+                            <span class="checkbox-label">Use AISAR Model</span>
+                        </label>
+
+                        <label>
+                            <input type="checkbox" name="use_shnn" id="use-shnn" {% if settings.use_shnn %}checked{% endif %}>
+                            <span class="checkbox-label">Use SHNN Model</span>
+                        </label>
+
+                        <label>
+                            <input type="checkbox" name="use_driver_analytics" id="use-driver-analytics" {% if settings.use_driver_analytics %}checked{% endif %}>
+                            <span class="checkbox-label">Use Driver Analytics</span>
+                        </label>
+                    </div>
+
+                    <div class="form-group slider">
+                        <label for="object-confidence">Object Detection Confidence: <span id="object-confidence-value">{{ settings.object_confidence }}</span></label>
+                        <input type="range" id="object-confidence" name="object_confidence" min="0.1" max="1.0" step="0.05" value="{{ settings.object_confidence }}">
+                    </div>
+
+                    <div class="form-group slider">
+                        <label for="lane-confidence">Lane Detection Confidence: <span id="lane-confidence-value">{{ settings.lane_confidence }}</span></label>
+                        <input type="range" id="lane-confidence" name="lane_confidence" min="0.1" max="1.0" step="0.05" value="{{ settings.lane_confidence }}">
+                    </div>
+                    
+                    <div class="form-group slider">
+                        <label for="sign-confidence">Sign Detection Confidence: <span id="sign-confidence-value">{{ settings.sign_confidence }}</span></label>
+                        <input type="range" id="sign-confidence" name="sign_confidence" min="0.1" max="1.0" step="0.05" value="{{ settings.sign_confidence }}">
+                    </div>
+
+                    <div class="form-group slider">
+                        <label for="proximity-threshold">Proximity Risk Threshold: <span id="proximity-threshold-value">{{ settings.proximity_threshold }}</span>px</label>
+                        <input type="range" id="proximity-threshold" name="proximity_threshold" min="50" max="300" step="10" value="{{ settings.proximity_threshold }}">
+                    </div>
+
+                    <button type="submit" class="btn primary-btn">Apply Settings</button>
+                </form>
+            </div>
+            
+            <div class="metrics-panel">
+                <h4>Analysis Metrics</h4>
+                <div class="metrics-grid">
+                    <div class="metric-item">
+                        <div class="metric-icon">🚗</div>
+                        <div class="metric-label">Vehicles</div>
+                        <div class="metric-value" id="vehicle-count">0</div>
+                    </div>
+                    <div class="metric-item">
+                        <div class="metric-icon">🚶</div>
+                        <div class="metric-label">Pedestrians</div>
+                        <div class="metric-value" id="pedestrian-count">0</div>
+                    </div>
+                    <div class="metric-item">
+                        <div class="metric-icon">🚸</div>
+                        <div class="metric-label">Signs</div>
+                        <div class="metric-value" id="sign-count">0</div>
+                    </div>
+                    <div class="metric-item">
+                        <div class="metric-icon">⚡</div>
+                        <div class="metric-label">FPS</div>
+                        <div class="metric-value" id="fps-value">0</div>
+                    </div>
+                </div>
+                
+                <div class="risk-metrics">
+                    <div class="risk-item">
+                        <div class="risk-label">Overall Risk</div>
+                        <div class="risk-indicator-container">
+                            <div class="risk-indicator" id="risk-level-indicator"></div>
+                        </div>
+                        <div class="risk-value" id="risk-value">0/10</div>
+                    </div>
+                    
+                    <div class="risk-item">
+                        <div class="risk-label">AISAR Risk</div>
+                        <div class="risk-indicator-container">
+                            <div class="risk-indicator" id="aisar-risk-indicator"></div>
+                        </div>
+                        <div class="risk-value" id="aisar-risk-value">0/10</div>
+                    </div>
+                </div>
+                
+                <div id="shnn-metrics-container" class="shnn-metrics">
+                    <h5>SHNN Decision</h5>
+                    <div class="shnn-decision-container">
+                        <div class="shnn-decision" id="shnn-decision">-</div>
+                        <div class="confidence-bar-container">
+                            <div class="confidence-bar">
+                                <div class="confidence-fill" id="decision-confidence-indicator"></div>
+                            </div>
+                            <div class="confidence-value" id="decision-confidence-value">0%</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="driver-metrics">
+                    <h5>Driver Safety Score</h5>
+                    <div class="safety-score-container">
+                        <div class="safety-score-bar">
+                            <div class="safety-score-fill" id="safety-score-indicator"></div>
+                        </div>
+                        <div class="safety-score-value" id="driver-safety-score">0</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="driver-recommendations" class="recommendations-panel">
+                <h4>Recommendations</h4>
+                <ul id="recommendations-list">
+                    <li class="recommendation">No recommendations available</li>
+                </ul>
+            </div>
+            
+            <div class="controls-buttons">
+                <button id="toggle-overlay-btn-bottom" class="btn secondary-btn">
+                    <span class="btn-icon">👁️</span> Toggle Detection Overlay
+                </button>
+                <a href="{{ url_for('clear') }}" class="btn secondary-btn">
+                    <span class="btn-icon">⬅️</span> Back to Upload
+                </a>
+                <button id="generate-report-btn" class="btn primary-btn">
+                    <span class="btn-icon">📊</span> Generate Report
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Elements
+        const videoStream = document.getElementById('video-stream');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        const progressFill = document.getElementById('progress-fill');
+        const progressText = document.getElementById('progress-text');
+        const settingsForm = document.getElementById('settings-form');
+        const objectConfidenceSlider = document.getElementById('object-confidence');
+        
+        // Add loading animation to metrics
+        const metricValues = document.querySelectorAll('.metric-value, .risk-value, .shnn-decision, .safety-score-value');
+        metricValues.forEach(value => {
+            value.classList.add('loading-pulse');
+        });
+        const objectConfidenceValue = document.getElementById('object-confidence-value');
+        const laneConfidenceSlider = document.getElementById('lane-confidence');
+        const laneConfidenceValue = document.getElementById('lane-confidence-value');
+        const signConfidenceSlider = document.getElementById('sign-confidence');
+        const signConfidenceValue = document.getElementById('sign-confidence-value');
+        const proximityThresholdSlider = document.getElementById('proximity-threshold');
+        const proximityThresholdValue = document.getElementById('proximity-threshold-value');
+        
+        // Real-time detection overlay elements
+        const detectionOverlay = document.getElementById('detection-overlay');
+        const currentFrame = document.getElementById('current-frame');
+        const objectsList = document.getElementById('objects-list');
+        const risksList = document.getElementById('risks-list');
+        const currentDecision = document.getElementById('current-decision');
+        const decisionExplanation = document.getElementById('decision-explanation');
+        const toggleOverlayBtn = document.getElementById('toggle-overlay-btn');
+        const toggleOverlayBtnBottom = document.getElementById('toggle-overlay-btn-bottom');
+        const generateReportBtn = document.getElementById('generate-report-btn');
+        const recommendationsList = document.getElementById('recommendations-list');
+
+        // Show loading indicator until video is loaded
+        videoStream.onload = function() {
+            loadingIndicator.style.display = 'none';
+        };
+
+        // Update slider values as they change
+        objectConfidenceSlider.addEventListener('input', function() {
+            objectConfidenceValue.textContent = this.value;
+        });
+
+        laneConfidenceSlider.addEventListener('input', function() {
+            laneConfidenceValue.textContent = this.value;
+        });
+        
+        signConfidenceSlider.addEventListener('input', function() {
+            signConfidenceValue.textContent = this.value;
+        });
+
+        proximityThresholdSlider.addEventListener('input', function() {
+            proximityThresholdValue.textContent = this.value;
+        });
+
+        // Update settings via AJAX
+        settingsForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData(this);
+            
+            // Add checkbox values (they are only included if checked)
+            if (!formData.has('detect_objects')) formData.append('detect_objects', 'off');
+            if (!formData.has('detect_lanes')) formData.append('detect_lanes', 'off');
+            if (!formData.has('detect_signs')) formData.append('detect_signs', 'off');
+            if (!formData.has('assess_risk')) formData.append('assess_risk', 'off');
+            if (!formData.has('use_aisar')) formData.append('use_aisar', 'off');
+            if (!formData.has('use_shnn')) formData.append('use_shnn', 'off');
+            if (!formData.has('use_driver_analytics')) formData.append('use_driver_analytics', 'off');
+            
+            fetch('/update_settings', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                console.log('Settings updated:', data);
+                // Show a success message
+                const successMessage = document.createElement('div');
+                successMessage.className = 'success-message';
+                successMessage.textContent = 'Settings updated successfully!';
+                successMessage.style.color = '#4caf50';
+                successMessage.style.marginTop = '10px';
+                successMessage.style.fontWeight = 'bold';
+                
+                // Add the message after the form
+                settingsForm.appendChild(successMessage);
+                
+                // Remove the message after 3 seconds
+                setTimeout(() => {
+                    successMessage.remove();
+                }, 3000);
+            })
+            .catch(error => {
+                console.error('Error updating settings:', error);
+                // Show an error message
+                const errorMessage = document.createElement('div');
+                errorMessage.className = 'error-message';
+                errorMessage.textContent = 'Error updating settings. Please try again.';
+                errorMessage.style.color = '#f44336';
+                errorMessage.style.marginTop = '10px';
+                errorMessage.style.fontWeight = 'bold';
+                
+                // Add the message after the form
+                settingsForm.appendChild(errorMessage);
+                
+                // Remove the message after 3 seconds
+                setTimeout(() => {
+                    errorMessage.remove();
+                }, 3000);
+            });
+        });
+
+        // Function to update UI with analysis results
+        function updateAnalysisResults() {
+            fetch('/get_analysis_results')
+                .then(response => response.json())
+                .then(data => {
+                    // Get metric elements
+                    const vehicleCount = document.getElementById('vehicle-count');
+                    const pedestrianCount = document.getElementById('pedestrian-count');
+                    const signCount = document.getElementById('sign-count');
+                    const fpsValue = document.getElementById('fps-value');
+                    const riskLevelIndicator = document.getElementById('risk-level-indicator');
+                    const riskValue = document.getElementById('risk-value');
+                    const aisarRiskIndicator = document.getElementById('aisar-risk-indicator');
+                    const aisarRiskValue = document.getElementById('aisar-risk-value');
+                    const shnnMetricsContainer = document.getElementById('shnn-metrics-container');
+                    const shnnDecision = document.getElementById('shnn-decision');
+                    const decisionConfidenceIndicator = document.getElementById('decision-confidence-indicator');
+                    const decisionConfidenceValue = document.getElementById('decision-confidence-value');
+                    const driverSafetyScore = document.getElementById('driver-safety-score');
+                    const safetyScoreIndicator = document.getElementById('safety-score-indicator');
+                    
+                    // Update frame counter
+                    currentFrame.textContent = `Frame: ${data.frame_count || 0}`;
+                    
+                    // Update basic metrics
+                    vehicleCount.textContent = data.vehicle_count || 0;
+                    pedestrianCount.textContent = data.pedestrian_count || 0;
+                    signCount.textContent = data.sign_count || 0;
+                    fpsValue.textContent = data.fps ? data.fps.toFixed(1) : '0.0';
+                    
+                    // Remove loading animation from all metrics
+                    document.querySelectorAll('.loading-pulse').forEach(el => {
+                        el.classList.remove('loading-pulse');
+                    });
+                    
+                    // Update objects list in overlay
+                    if (data.vehicle_count > 0 || data.pedestrian_count > 0 || data.sign_count > 0) {
+                        objectsList.innerHTML = '';
+                        
+                        // Combine the counts for a simplified overlay
+                        const objectTypes = [];
+                        if (data.vehicle_count > 0) {
+                            objectTypes.push(`<li>Vehicles: ${data.vehicle_count}</li>`);
+                        }
+                        if (data.pedestrian_count > 0) {
+                            objectTypes.push(`<li>Pedestrians: ${data.pedestrian_count}</li>`);
+                        }
+                        if (data.sign_count > 0) {
+                            objectTypes.push(`<li>Signs: ${data.sign_count}</li>`);
+                        }
+                        
+                        objectsList.innerHTML = objectTypes.join('');
+                    } else {
+                        objectsList.innerHTML = '<li>No objects detected</li>';
+                    }
+                    
+                    // Update risk metrics
+                    if (data.risk_level !== undefined) {
+                        console.log('Overall Risk:', data.risk_level);
+                        // Update risk level indicator (scale from 0-10)
+                        const riskPercentage = (data.risk_level / 10) * 100;
+                        riskLevelIndicator.style.height = riskPercentage + '%';
+                        riskValue.textContent = data.risk_level.toFixed(1) + '/10';
+                        
+                        // Update risk color
+                        if (data.risk_level > 6.5) {
+                            riskLevelIndicator.style.backgroundColor = '#f44336'; // Red
+                        } else if (data.risk_level > 3.5) {
+                            riskLevelIndicator.style.backgroundColor = '#ff9800'; // Orange
+                        } else {
+                            riskLevelIndicator.style.backgroundColor = '#4caf50'; // Green
+                        }
+                    }
+                    
+                    // Update AISAR risk level
+                    if (data.aisar_risk !== undefined) {
+                        console.log('AISAR Risk:', data.aisar_risk);
+                        const aisarRiskPercentage = (data.aisar_risk / 10) * 100;
+                        aisarRiskIndicator.style.height = aisarRiskPercentage + '%';
+                        aisarRiskValue.textContent = data.aisar_risk.toFixed(1) + '/10';
+                        
+                        // Update AISAR risk color
+                        if (data.aisar_risk > 6.5) {
+                            aisarRiskIndicator.style.backgroundColor = '#f44336'; // Red
+                        } else if (data.aisar_risk > 3.5) {
+                            aisarRiskIndicator.style.backgroundColor = '#ff9800'; // Orange
+                        } else {
+                            aisarRiskIndicator.style.backgroundColor = '#4caf50'; // Green
+                        }
+                    }
+                    
+                    // Update risks list in overlay
+                    if (data.risk_level > 0) {
+                        let riskColor = '#4caf50'; // Green
+                        if (data.risk_level > 6.5) {
+                            riskColor = '#f44336'; // Red
+                        } else if (data.risk_level > 3.5) {
+                            riskColor = '#ff9800'; // Orange
+                        }
+                        
+                        risksList.innerHTML = `<li>Overall Risk: <span style="color: ${riskColor};">${data.risk_level.toFixed(1)}/10</span></li>`;
+                        
+                        if (data.aisar_risk !== undefined) {
+                            let aisarRiskColor = '#4caf50'; // Green
+                            if (data.aisar_risk > 6.5) {
+                                aisarRiskColor = '#f44336'; // Red
+                            } else if (data.aisar_risk > 3.5) {
+                                aisarRiskColor = '#ff9800'; // Orange
+                            }
+                            
+                            risksList.innerHTML += `<li>AISAR Risk: <span style="color: ${aisarRiskColor};">${data.aisar_risk.toFixed(1)}/10</span></li>`;
+                        }
+                    } else {
+                        risksList.innerHTML = '<li>No risks assessed</li>';
+                    }
+                    
+                    // Update SHNN decision
+                    if (data.shnn_decision) {
+                        // Show SHNN metrics container
+                        shnnMetricsContainer.style.display = 'block';
+                        
+                        // Update decision text
+                        shnnDecision.textContent = data.shnn_decision.action.toUpperCase();
+                        
+                        // Update decision in overlay
+                        currentDecision.textContent = data.shnn_decision.action.toUpperCase();
+                        if (data.shnn_decision.explanation) {
+                            decisionExplanation.textContent = data.shnn_decision.explanation;
+                        } else {
+                            decisionExplanation.textContent = 'No explanation available';
+                        }
+                        
+                        // Update confidence
+                        const confidencePercentage = data.shnn_decision.confidence * 100;
+                        decisionConfidenceIndicator.style.width = confidencePercentage + '%';
+                        decisionConfidenceValue.textContent = confidencePercentage.toFixed(0) + '%';
+                        
+                        // Update color based on confidence
+                        if (data.shnn_decision.confidence > 0.7) {
+                            decisionConfidenceIndicator.style.backgroundColor = '#4caf50'; // Green
+                        } else if (data.shnn_decision.confidence > 0.4) {
+                            decisionConfidenceIndicator.style.backgroundColor = '#ff9800'; // Orange
+                        } else {
+                            decisionConfidenceIndicator.style.backgroundColor = '#f44336'; // Red
+                        }
+                    } else {
+                        // Hide SHNN metrics container if no decision
+                        shnnMetricsContainer.style.display = 'none';
+                        currentDecision.textContent = '-';
+                        decisionExplanation.textContent = 'No decision available';
+                    }
+                    
+                    // Update driver safety score
+                    if (data.driver_analytics && data.driver_analytics.safety_scores) {
+                        const safetyScore = data.driver_analytics.safety_scores.overall_safety;
+                        driverSafetyScore.textContent = safetyScore.toFixed(1);
+                        safetyScoreIndicator.style.width = safetyScore + '%';
+                        
+                        // Update color based on safety score
+                        if (safetyScore > 70) {
+                            safetyScoreIndicator.style.backgroundColor = '#4caf50'; // Green
+                            driverSafetyScore.style.color = '#4caf50';
+                        } else if (safetyScore > 40) {
+                            safetyScoreIndicator.style.backgroundColor = '#ff9800'; // Orange
+                            driverSafetyScore.style.color = '#ff9800';
+                        } else {
+                            safetyScoreIndicator.style.backgroundColor = '#f44336'; // Red
+                            driverSafetyScore.style.color = '#f44336';
+                        }
+                    } else {
+                        driverSafetyScore.textContent = 'N/A';
+                        safetyScoreIndicator.style.width = '0%';
+                    }
+                    
+                    // Update driver recommendations
+                    recommendationsList.innerHTML = ''; // Clear existing recommendations
+                    
+                    if (data.driver_analytics && data.driver_analytics.recommendations && 
+                        data.driver_analytics.recommendations.length > 0) {
+                        data.driver_analytics.recommendations.forEach(recommendation => {
+                            const listItem = document.createElement('li');
+                            listItem.className = 'recommendation';
+                            listItem.textContent = recommendation.message;
+                            
+                            // Add priority class for styling
+                            if (recommendation.priority === 'high') {
+                                listItem.classList.add('high-priority');
+                                
+                                // Add urgent animation for severe messages
+                                if (recommendation.message.includes('URGENT')) {
+                                    listItem.classList.add('urgent');
+                                }
+                            } else if (recommendation.priority === 'medium') {
+                                listItem.classList.add('medium-priority');
+                            } else {
+                                listItem.classList.add('low-priority');
+                            }
+                            
+                            // Add tooltip with more information if available
+                            if (recommendation.score !== undefined) {
+                                const scorePercent = recommendation.type === 'safety' 
+                                    ? Math.round(recommendation.score) + '%'
+                                    : Math.round(recommendation.score * 100) + '%';
+                                    
+                                listItem.title = `${recommendation.type.charAt(0).toUpperCase() + recommendation.type.slice(1)} issue - Score: ${scorePercent}`;
+                            }
+                            
+                            recommendationsList.appendChild(listItem);
+                        });
+                    } else {
+                        const noRecommendationsItem = document.createElement('li');
+                        noRecommendationsItem.className = 'recommendation low-priority';
+                        noRecommendationsItem.textContent = 'No recommendations available';
+                        recommendationsList.appendChild(noRecommendationsItem);
+                    }
+                    
+                    // Update progress
+                    if (data.total_frames > 0) {
+                        const progress = (data.frame_count / data.total_frames) * 100;
+                        progressFill.style.width = progress + '%';
+                        progressText.textContent = Math.round(progress) + '%';
+                        
+                        // Check if video processing is complete
+                        if (data.frame_count >= data.total_frames && !window.processingCompleteNotified) {
+                            // Mark as notified to prevent multiple notifications
+                            window.processingCompleteNotified = true;
+                            
+                            // Show completion notification
+                            const completionMessage = document.createElement('div');
+                            completionMessage.className = 'completion-message';
+                            completionMessage.innerHTML = `
+                                <div style="display: flex; align-items: center;">
+                                    <span style="font-size: 24px; margin-right: 10px;">✅</span>
+                                    <div>
+                                        <div style="font-weight: bold; margin-bottom: 5px;">Video Processing Complete</div>
+                                        <div>All ${data.total_frames} frames have been analyzed.</div>
+                                    </div>
+                                </div>
+                            `;
+                            completionMessage.style.position = 'fixed';
+                            completionMessage.style.top = '20px';
+                            completionMessage.style.right = '20px';
+                            completionMessage.style.padding = '15px';
+                            completionMessage.style.backgroundColor = 'rgba(76, 175, 80, 0.9)';
+                            completionMessage.style.color = 'white';
+                            completionMessage.style.borderRadius = '8px';
+                            completionMessage.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.2)';
+                            completionMessage.style.zIndex = '1000';
+                            completionMessage.style.maxWidth = '300px';
+                            
+                            document.body.appendChild(completionMessage);
+                            
+                            // Enable the generate report button with visual emphasis
+                            generateReportBtn.disabled = false;
+                            generateReportBtn.classList.add('pulse-animation');
+                            
+                            // Remove the message after 5 seconds
+                            setTimeout(() => {
+                                completionMessage.style.opacity = '0';
+                                completionMessage.style.transform = 'translateX(30px)';
+                                completionMessage.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+                                
+                                setTimeout(() => {
+                                    completionMessage.remove();
+                                }, 500);
+                            }, 5000);
+                        }
+                    }
+                })
+                .catch(error => {
+                    console.error('Error fetching analysis results:', error);
+                });
+        }
+
+        // Toggle detection overlay - top button
+        toggleOverlayBtn.addEventListener('click', function() {
+            toggleDetectionOverlay();
+        });
+        
+        // Toggle detection overlay - bottom button
+        toggleOverlayBtnBottom.addEventListener('click', function() {
+            toggleDetectionOverlay();
+        });
+        
+        // Function to toggle detection overlay
+        function toggleDetectionOverlay() {
+            if (detectionOverlay.style.display === 'none' || detectionOverlay.style.display === '') {
+                detectionOverlay.style.display = 'block';
+                toggleOverlayBtn.textContent = 'Hide Detection Overlay';
+                toggleOverlayBtnBottom.textContent = 'Hide Detection Overlay';
+            } else {
+                detectionOverlay.style.display = 'none';
+                toggleOverlayBtn.textContent = 'Show Detection Overlay';
+                toggleOverlayBtnBottom.textContent = 'Show Detection Overlay';
+            }
+        }
+        
+        // Initialize generate report button state
+        // Disable the button until processing is complete
+        generateReportBtn.disabled = true;
+        
+        // Generate report
+        generateReportBtn.addEventListener('click', function() {
+            // Show loading state
+            const originalText = generateReportBtn.innerHTML;
+            generateReportBtn.innerHTML = '<span class="btn-icon spinner-icon">⏳</span> Generating...';
+            generateReportBtn.disabled = true;
+            generateReportBtn.classList.remove('pulse-animation');
+            
+            fetch('/generate_report', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            })
+            .then(response => {
+                if (response.ok) {
+                    return response.json();
+                } else {
+                    return response.json().then(errorData => {
+                        throw new Error(errorData.error || 'Failed to generate report');
+                    });
+                }
+            })
+            .then(data => {
+                if (data.report_url) {
+                    // Trigger download of the report
+                    const link = document.createElement('a');
+                    link.href = data.report_url;
+                    link.download = 'analysis_report.txt';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    
+                    // Show success message
+                    const successMessage = document.createElement('div');
+                    successMessage.className = 'success-message';
+                    successMessage.innerHTML = `
+                        <div style="display: flex; align-items: center;">
+                            <span style="font-size: 24px; margin-right: 10px;">📊</span>
+                            <div>
+                                <div style="font-weight: bold; margin-bottom: 5px;">Report Generated Successfully</div>
+                                <div>Your analysis report has been downloaded.</div>
+                            </div>
+                        </div>
+                    `;
+                    successMessage.style.position = 'fixed';
+                    successMessage.style.top = '20px';
+                    successMessage.style.right = '20px';
+                    successMessage.style.padding = '15px';
+                    successMessage.style.backgroundColor = 'rgba(76, 175, 80, 0.9)';
+                    successMessage.style.color = 'white';
+                    successMessage.style.borderRadius = '8px';
+                    successMessage.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.2)';
+                    successMessage.style.zIndex = '1000';
+                    successMessage.style.maxWidth = '300px';
+                    
+                    document.body.appendChild(successMessage);
+                    
+                    // Remove the message after 4 seconds with fade out
+                    setTimeout(() => {
+                        successMessage.style.opacity = '0';
+                        successMessage.style.transform = 'translateX(30px)';
+                        successMessage.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+                        
+                        setTimeout(() => {
+                            successMessage.remove();
+                        }, 500);
+                    }, 4000);
+                } else {
+                    showErrorNotification('Report generation failed. Please try again.');
+                }
+                
+                // Reset button
+                generateReportBtn.innerHTML = originalText;
+                generateReportBtn.disabled = false;
+            })
+            .catch(error => {
+                console.error('Error generating report:', error);
+                
+                // Show error notification
+                showErrorNotification(error.message || 'An error occurred while generating the report.');
+                
+                // Reset button
+                generateReportBtn.innerHTML = originalText;
+                generateReportBtn.disabled = false;
+            });
+        });
+        
+        // Helper function to show error notifications
+        function showErrorNotification(message) {
+            const errorMessage = document.createElement('div');
+            errorMessage.className = 'error-message';
+            errorMessage.innerHTML = `
+                <div style="display: flex; align-items: center;">
+                    <span style="font-size: 24px; margin-right: 10px;">⚠️</span>
+                    <div>
+                        <div style="font-weight: bold; margin-bottom: 5px;">Error</div>
+                        <div>${message}</div>
+                    </div>
+                </div>
+            `;
+            errorMessage.style.position = 'fixed';
+            errorMessage.style.top = '20px';
+            errorMessage.style.right = '20px';
+            errorMessage.style.padding = '15px';
+            errorMessage.style.backgroundColor = 'rgba(244, 67, 54, 0.9)';
+            errorMessage.style.color = 'white';
+            errorMessage.style.borderRadius = '8px';
+            errorMessage.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.2)';
+            errorMessage.style.zIndex = '1000';
+            errorMessage.style.maxWidth = '300px';
+            
+            document.body.appendChild(errorMessage);
+            
+            // Remove the message after 4 seconds with fade out
+            setTimeout(() => {
+                errorMessage.style.opacity = '0';
+                errorMessage.style.transform = 'translateX(30px)';
+                errorMessage.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+                
+                setTimeout(() => {
+                    errorMessage.remove();
+                }, 500);
+            }, 4000);
+        }
+        
+        // Initialize detection overlay (visible by default)
+        detectionOverlay.style.display = 'block';
+        
+        // Update analysis results more frequently (every 200ms)
+        setInterval(updateAnalysisResults, 200);
+        
+        // Initial update
+        updateAnalysisResults();
+    });
+</script>
+{% endblock %}

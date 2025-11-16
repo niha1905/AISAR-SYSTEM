@@ -1,0 +1,29 @@
+{
+    "summary": {
+        "total_frames": 914,
+        "processed_frames": 914,
+        "processing_time": 351.69209384918213
+    },
+    "detection_metrics": {
+        "average_vehicles": 0.0,
+        "average_pedestrians": 0.0,
+        "average_signs": 0.0
+    },
+    "risk_metrics": {
+        "average_risk_level": 0.0,
+        "aisar_risk": 5.408461538461538
+    },
+    "driver_analytics": {
+        "safety_score": 98.51318846262394,
+        "recommendations": [
+            {
+                "id": "pattern_stop_go",
+                "type": "pattern",
+                "priority": "medium",
+                "message": "Try to maintain more consistent speed to avoid stop-and-go driving",
+                "score": 0.7
+            }
+        ]
+    },
+    "timestamp": "2025-04-29 21:35:51"
+}

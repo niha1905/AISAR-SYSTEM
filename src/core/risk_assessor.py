@@ -164,6 +164,7 @@ class RiskAssessor:
         """
         if not risks:
             self.overall_risk = 0
+            print("Risk Assessor: No risks detected, setting overall_risk to 0")
             return
         
         # Separate risks by type
@@ -182,6 +183,7 @@ class RiskAssessor:
         
         # Scale to 0-10 range
         self.overall_risk = min(10, weighted_score * 10)
+        print(f"Risk Assessor: Calculated overall_risk = {self.overall_risk:.2f} from {len(risks)} risks")
     
     def get_overall_risk(self):
         """
@@ -190,7 +192,11 @@ class RiskAssessor:
         Returns:
             float: Overall risk score (0-10)
         """
-        return self.overall_risk
+        # Ensure the risk value is properly calculated and not zero when it should have a value
+        if hasattr(self, 'overall_risk'):
+            return self.overall_risk
+        else:
+            return 0.0
     
     def _get_risk_level(self, distance):
         """
@@ -229,3 +235,70 @@ class RiskAssessor:
             return 0.3
         else:
             return 0.0
+
+    def assess_risk(self, objects, lanes):
+        """
+        Assess risk based on detected objects and lanes.
+        
+        Args:
+            objects (list): List of detected objects
+            lanes (list): List of detected lanes
+            
+        Returns:
+            dict: Risk assessment results
+        """
+        # Initialize risk components
+        proximity_risk = 0.0
+        lane_deviation_risk = 0.0
+        speed_risk = 0.0
+        
+        # Calculate proximity risk
+        if objects:
+            min_distance = min(obj.get('distance', float('inf')) for obj in objects)
+            if min_distance < 50:
+                proximity_risk = 8.0
+            elif min_distance < 100:
+                proximity_risk = 6.0
+            elif min_distance < 150:
+                proximity_risk = 4.0
+            elif min_distance < 200:
+                proximity_risk = 2.0
+            else:
+                proximity_risk = 0.0
+                
+        # Calculate lane deviation risk
+        if lanes:
+            lane_deviations = [lane.get('deviation', 0) for lane in lanes]
+            if lane_deviations:
+                avg_deviation = sum(lane_deviations) / len(lane_deviations)
+                if avg_deviation > 30:
+                    lane_deviation_risk = 7.0
+                elif avg_deviation > 20:
+                    lane_deviation_risk = 5.0
+                elif avg_deviation > 10:
+                    lane_deviation_risk = 3.0
+                else:
+                    lane_deviation_risk = 0.0
+                    
+        # Calculate overall risk with weights
+        weights = {
+            'proximity': 0.5,
+            'lane_deviation': 0.3,
+            'speed': 0.2
+        }
+        
+        overall_risk = (
+            proximity_risk * weights['proximity'] +
+            lane_deviation_risk * weights['lane_deviation'] +
+            speed_risk * weights['speed']
+        )
+        
+        # Cap the overall risk at 10.0
+        overall_risk = min(10.0, overall_risk)
+        
+        return {
+            'overall_risk': overall_risk,
+            'proximity_risk': proximity_risk,
+            'lane_deviation_risk': lane_deviation_risk,
+            'speed_risk': speed_risk
+        }

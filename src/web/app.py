@@ -1,23 +1,32 @@
 import os
+import sys
 import cv2
 import numpy as np
 import tempfile
 import time
+import json
 from flask import Flask, render_template, request, redirect, url_for, jsonify, Response
+import threading
 from werkzeug.utils import secure_filename
 
-from video_processor import VideoProcessor
-from object_detector import ObjectDetector
-from lane_detector import LaneDetector
-from traffic_sign_detector import TrafficSignDetector
-from risk_assessor import RiskAssessor
-from aisar_model import AISARModel
-from shnn_model import SHNNModel
-from driver_analytics import DriverAnalytics
-from visualizer import Visualizer
+# Add parent directory to path for imports
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
-# Initialize Flask application
-app = Flask(__name__)
+from core import (
+    VideoProcessor,
+    ObjectDetector,
+    LaneDetector,
+    TrafficSignDetector,
+    RiskAssessor,
+    DriverAnalytics,
+    Visualizer
+)
+from models import AISARModel, SHNNModel
+
+# Initialize Flask application with correct template and static paths
+app = Flask(__name__, 
+            template_folder='templates',
+            static_folder='static')
 app.config['UPLOAD_FOLDER'] = 'static/uploads'
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50MB max upload size
 app.config['ALLOWED_EXTENSIONS'] = {'mp4', 'avi', 'mov', 'mkv'}
@@ -49,7 +58,8 @@ aisar_model = AISARModel(history_length=30, prediction_horizon=10)
 shnn_model = SHNNModel(learning_rate=0.01, error_threshold=0.2)
 driver_analytics = DriverAnalytics(history_length=1000)
 visualizer = Visualizer()
-
+# Global variables to store analysis results
+analysis_lock = threading.Lock()
 # Global variables to store analysis results
 analysis_results = {
     'vehicle_count': 0,
@@ -74,6 +84,9 @@ def allowed_file(filename):
 
 def process_frame(frame):
     """Process a single frame with the selected detectors"""
+    # Initialize vehicle_state if not already defined
+    vehicle_state = {'position': (0, 0)}
+
     # Process frame
     processed_frame = frame.copy()
     objects = []
@@ -96,6 +109,11 @@ def process_frame(frame):
             }
             for obj in objects
         ]
+        
+        # If we have a vehicle detected, use its position
+        vehicle = next((obj for obj in objects if obj['class'] in ['car', 'truck', 'bus']), None)
+        if vehicle:
+            vehicle_state['position'] = vehicle['center']
     
     # Lane detection
     if settings['detect_lanes']:
@@ -130,7 +148,10 @@ def process_frame(frame):
     predictions = {}
     if settings['use_aisar']:
         aisar_model.update(objects, lanes, signs)
-        analysis_results['aisar_risk'] = aisar_model.get_overall_risk()
+        
+        # Get AISAR risk with thread safety
+        with analysis_lock:
+            analysis_results['aisar_risk'] = aisar_model.get_overall_risk()
         
         # Get predictions for SHNN model to use
         collision_risks = aisar_model.get_collision_risks()
@@ -141,17 +162,18 @@ def process_frame(frame):
             'trajectories': trajectories
         }
         
-        # Store AISAR predictions for real-time display
-        analysis_results['aisar_predictions'] = {
-            'collision_risks': [
-                {
-                    'object_id': risk.get('object_id', 0),
-                    'risk_level': risk.get('risk_level', 0)
-                }
-                for risk in collision_risks
-            ],
-            'trajectory_count': len(trajectories)
-        }
+        # Store AISAR predictions for real-time display with thread safety
+        with analysis_lock:
+            analysis_results['aisar_predictions'] = {
+                'collision_risks': [
+                    {
+                        'object_id': risk.get('object_id', 0),
+                        'risk_level': risk.get('risk_level', 0)
+                    }
+                    for risk in collision_risks
+                ],
+                'trajectory_count': len(trajectories)
+            }
         
         # Visualize AISAR predictions (trajectory lines)
         for obj_id, points in trajectories.items():
@@ -173,39 +195,31 @@ def process_frame(frame):
     # Risk assessment
     if settings['assess_risk'] and settings['detect_objects']:
         risks = risk_assessor.assess(objects, lanes)
-        analysis_results['risk_level'] = risk_assessor.get_overall_risk()
         
-        # Store detailed risks for real-time display
-        analysis_results['risks'] = [
-            {
-                'type': risk.get('type', 'unknown'),
-                'level': risk.get('level', 'none'),
-                'score': risk.get('score', 0)
-            }
-            for risk in risks
-        ]
-    
-    # SHNN model for driving decisions
-    if settings['use_shnn']:
-        # Create a basic vehicle state from the first vehicle if available
-        vehicle_state = {
-            'position': (frame.shape[1] // 2, frame.shape[0] // 2),  # Center of frame
-            'speed': 60,  # Default speed
-            'heading': 0  # Heading in degrees (0 = north/up)
-        }
-        
-        # If we have a vehicle detected, use its position
-        vehicle = next((obj for obj in objects if obj['class'] in ['car', 'truck', 'bus']), None)
-        if vehicle:
-            vehicle_state['position'] = vehicle['center']
+        # Update risk level with thread safety
+        with analysis_lock:
+            analysis_results['risk_level'] = risk_assessor.get_overall_risk()
+            
+            # Store detailed risks for real-time display
+            analysis_results['risks'] = [
+                {
+                    'type': risk.get('type', 'unknown'),
+                    'level': risk.get('level', 'none'),
+                    'score': risk.get('score', 0)
+                }
+                for risk in risks
+            ]
         
         # Make driving decision
         shnn_decision = shnn_model.make_decision(vehicle_state, objects, lanes, signs, predictions)
-        analysis_results['shnn_decision'] = {
-            'action': shnn_decision['action'],
-            'confidence': shnn_decision['confidence'],
-            'explanation': shnn_decision['explanation']
-        }
+        
+        # Update SHNN decision with thread safety
+        with analysis_lock:
+            analysis_results['shnn_decision'] = {
+                'action': shnn_decision['action'],
+                'confidence': shnn_decision['confidence'],
+                'explanation': shnn_decision['explanation']
+            }
         
         # Add decision overlay to frame
         action_text = f"SHNN: {shnn_decision['action'].upper()} ({shnn_decision['confidence']:.2f})"
@@ -214,8 +228,15 @@ def process_frame(frame):
         
         # Driver analytics
         if settings['use_driver_analytics']:
-            driver_analytics.update(shnn_decision, analysis_results['aisar_risk'], vehicle_state)
-            analysis_results['driver_analytics'] = driver_analytics.get_analytics_summary()
+            # Get the aisar_risk value safely
+            with analysis_lock:
+                aisar_risk = analysis_results['aisar_risk']
+                
+            driver_analytics.update(shnn_decision, aisar_risk, vehicle_state)
+            
+            # Update driver analytics with thread safety
+            with analysis_lock:
+                analysis_results['driver_analytics'] = driver_analytics.get_analytics_summary()
             
             # Add driver analytics overlay
             safety_score = driver_analytics.get_analytics_summary()['safety_scores']['overall_safety']
@@ -224,7 +245,8 @@ def process_frame(frame):
                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
             
             # Add recommendations if available
-            recommendations = driver_analytics.get_analytics_summary()['recommendations']
+            analytics_summary = driver_analytics.get_analytics_summary()
+            recommendations = analytics_summary.get('recommendations', [])
             if recommendations:
                 y_pos = 90
                 for i, rec in enumerate(recommendations[:2]):  # Show top 2 recommendations
@@ -232,6 +254,11 @@ def process_frame(frame):
                     cv2.putText(processed_frame, rec_text, (10, y_pos), 
                                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 0), 2)
                     y_pos += 30
+                
+                # Debug info - log recommendations to console
+                print(f"Displaying recommendations: {len(recommendations)} found")
+                for rec in recommendations:
+                    print(f"  - {rec['message']} (Priority: {rec.get('priority', 'unknown')})")
     
     # Visualization
     if settings['detect_objects']:
@@ -252,8 +279,14 @@ def generate_frames(video_path):
         video_processor.release()
     
     video_processor = VideoProcessor(video_path)
-    analysis_results['total_frames'] = video_processor.get_total_frames()
-    analysis_results['frame_count'] = 0
+    total_frames = video_processor.get_total_frames()
+    
+    # Update analysis results with thread safety
+    with analysis_lock:
+        analysis_results['total_frames'] = total_frames
+        analysis_results['frame_count'] = 0
+        # Initialize start time for processing duration calculation
+        analysis_results['start_time'] = time.time()
     
     # Frame timing for FPS calculation
     frame_times = []
@@ -270,16 +303,16 @@ def generate_frames(video_path):
         # Process the frame
         processed_frame = process_frame(frame)
         
-        # Increment frame counter
-        analysis_results['frame_count'] += 1
-        
-        # Calculate FPS
+        # Increment frame counter and update FPS with thread safety
         frame_end = time.time()
         frame_time = frame_end - frame_start
         frame_times.append(frame_time)
         if len(frame_times) > 30:  # Calculate average FPS over the last 30 frames
             frame_times.pop(0)
-        analysis_results['fps'] = 1.0 / (sum(frame_times) / len(frame_times)) if frame_times else 0
+            
+        with analysis_lock:
+            analysis_results['frame_count'] += 1
+            analysis_results['fps'] = 1.0 / (sum(frame_times) / len(frame_times)) if frame_times else 0
         
         # Convert to JPEG for streaming
         ret, buffer = cv2.imencode('.jpg', processed_frame)
@@ -384,20 +417,118 @@ def update_settings():
 @app.route('/get_analysis_results')
 def get_analysis_results():
     """Return current analysis results as JSON for AJAX updates"""
+    # Log the risk values for debugging
+    print(f"Sending analysis results - Risk Level: {analysis_results.get('risk_level', 'N/A')}, AISAR Risk: {analysis_results.get('aisar_risk', 'N/A')}")
     return jsonify(analysis_results)
 
 @app.route('/clear')
 def clear():
     """Clear the current video and return to upload page"""
-    global processed_video_path, video_processor
+    global processed_video_path, video_processor, analysis_results
     
+    # Reset video processor
     if video_processor:
         video_processor.release()
         video_processor = None
     
+    # Reset processed video path
     processed_video_path = None
+    
+    # Reset analysis results with thread safety
+    with analysis_lock:
+        analysis_results = {
+            'vehicle_count': 0,
+            'pedestrian_count': 0,
+            'sign_count': 0,
+            'risk_level': 0,
+            'aisar_risk': 0,
+            'shnn_decision': None,
+            'driver_analytics': None,
+            'fps': 0,
+            'frame_count': 0,
+            'total_frames': 0
+        }
     
     return redirect(url_for('index'))
 
+@app.route('/generate_report', methods=['POST'])
+def generate_report():
+    """Generate a comprehensive analysis report"""
+    global analysis_results
+
+    try:
+        # Ensure analysis is complete
+        with analysis_lock:
+            if analysis_results['frame_count'] < analysis_results['total_frames']:
+                return jsonify({'error': 'Analysis is still in progress. Please wait for it to complete.'}), 400
+
+            # Calculate average metrics
+            total_frames = analysis_results['total_frames']
+            processed_frames = analysis_results['frame_count']
+            
+            if processed_frames == 0:
+                return jsonify({'error': 'No frames have been processed yet.'}), 400
+            
+            avg_vehicles = analysis_results['vehicle_count'] / processed_frames
+            avg_pedestrians = analysis_results['pedestrian_count'] / processed_frames
+            avg_signs = analysis_results['sign_count'] / processed_frames
+            avg_risk = analysis_results['risk_level'] / processed_frames
+            
+            # Get driver analytics data safely
+            driver_analytics_data = analysis_results.get('driver_analytics', {})
+            if not isinstance(driver_analytics_data, dict):
+                driver_analytics_data = {}
+                
+            safety_scores = driver_analytics_data.get('safety_scores', {})
+            if not isinstance(safety_scores, dict):
+                safety_scores = {}
+                
+            recommendations = driver_analytics_data.get('recommendations', [])
+            if not isinstance(recommendations, list):
+                recommendations = []
+            
+            # Create report
+            report = {
+                'summary': {
+                    'total_frames': total_frames,
+                    'processed_frames': processed_frames,
+                    'processing_time': time.time() - analysis_results.get('start_time', time.time())
+                },
+                'detection_metrics': {
+                    'average_vehicles': round(avg_vehicles, 2),
+                    'average_pedestrians': round(avg_pedestrians, 2),
+                    'average_signs': round(avg_signs, 2)
+                },
+                'risk_metrics': {
+                    'average_risk_level': round(avg_risk, 2),
+                    'aisar_risk': analysis_results.get('aisar_risk', 0)
+                },
+                'driver_analytics': {
+                    'safety_score': safety_scores.get('overall_safety', 0),
+                    'recommendations': recommendations
+                },
+                'timestamp': time.strftime('%Y-%m-%d %H:%M:%S')
+            }
+            
+            # Format the report for better readability
+            formatted_report = json.dumps(report, indent=4)
+            
+            # Ensure reports directory exists
+            reports_dir = os.path.join(app.static_folder, 'reports')
+            os.makedirs(reports_dir, exist_ok=True)
+            
+            # Save the report to a file
+            report_path = os.path.join(reports_dir, 'analysis_report.txt')
+            with open(report_path, 'w') as f:
+                f.write(formatted_report)
+            
+            # Return the report URL
+            return jsonify({'report_url': url_for('static', filename='reports/analysis_report.txt')})
+            
+    except Exception as e:
+        # Log the error
+        app.logger.error(f"Error generating report: {str(e)}")
+        return jsonify({'error': f"Failed to generate report: {str(e)}"}), 500
+
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=False)
+   app.run(debug=True)
